@@ -39,14 +39,10 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   mkdirSync(extractDir, { recursive: true });
   if (archiveExt === "zip") {
     if (process.platform === "win32") {
-      runCommand("powershell.exe", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        `Expand-Archive -LiteralPath '${archivePath.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`,
-      ]);
+      // Windows PowerShell 5 会误载 PowerShell 7 的 Archive 模块，报错后还可能返回成功。
+      // 使用系统 bsdtar 的独立参数与退出码，避免模块冲突及 PATH 中的 Git GNU tar。
+      const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+      runCommand(tar, ["-xf", archivePath, "-C", extractDir], { cwd });
       return;
     }
 

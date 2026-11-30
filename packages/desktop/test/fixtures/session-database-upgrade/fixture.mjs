@@ -64,6 +64,24 @@ export async function initializeExplicitDatabase(cli, path, { cwd, env, nodeArgs
   await verifyFrozenSchema(path, "cli");
 }
 
+// 从固定旧版本构造输入。新版 Host 已有 worktree_root，不能用它初始化旧版夹具。
+export async function initializeFrozenHostIndex(path) {
+  const origin = JSON.parse(await readFile(new URL("./origin.json", import.meta.url), "utf8"));
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("BEGIN");
+    for (const entry of [origin.schemas.host, origin.hostLedger]) {
+      const sql = await readFile(new URL(entry.file, import.meta.url));
+      assert.equal(hash(sql), entry.sha256, "Frozen Host fixture was changed");
+      db.exec(sql.toString("utf8"));
+    }
+    db.exec("COMMIT");
+  } finally {
+    db.close();
+  }
+  await verifyFrozenSchema(path, "host");
+}
+
 export async function verifyFrozenSchema(path, role) {
   const origin = JSON.parse(await readFile(new URL("./origin.json", import.meta.url), "utf8"));
   const description = origin.schemas[role];

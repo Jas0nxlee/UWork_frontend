@@ -14,6 +14,7 @@ import {
   historyText,
   ids,
   initializeExplicitDatabase,
+  initializeFrozenHostIndex,
   rows,
   seedMembership,
   verifyFrozenSchema,
@@ -56,7 +57,6 @@ it("builds old-release owned/foreign/archived/explicit membership with committed
   const source = join(directory, "source.sqlite");
   const host = join(directory, "host.sqlite");
   const cli = new DatabaseSync(source);
-  const index = new DatabaseSync(host);
   try {
     cli.exec(
       await readFile(
@@ -64,13 +64,7 @@ it("builds old-release owned/foreign/archived/explicit membership with committed
         "utf8",
       ),
     );
-    index.exec(
-      await readFile(
-        new URL("./fixtures/session-database-upgrade/host-v0.1.2.sql", import.meta.url),
-        "utf8",
-      ),
-    );
-    index.close();
+    await initializeFrozenHostIndex(host);
     cli.exec("PRAGMA journal_mode=WAL;PRAGMA wal_autocheckpoint=0");
     addHistory(cli, ids.owned, directory);
     addHistory(cli, ids.archived, directory);
@@ -82,6 +76,14 @@ it("builds old-release owned/foreign/archived/explicit membership with committed
     expect(JSON.stringify(rows(source, ids.owned))).toContain(historyText);
     const actual = new DatabaseSync(host, { readOnly: true });
     try {
+      expect(actual.prepare("SELECT COUNT(*) AS n FROM tasks_schema_migration").get()).toEqual({
+        n: 5,
+      });
+      expect(actual.prepare("SELECT id FROM schema_migration ORDER BY id").all()).toEqual([
+        { id: "0005_projects" },
+        { id: "0006_default_workspace_tasks" },
+        { id: "0007_initial_workspace_order" },
+      ]);
       expect(actual.prepare("SELECT task_id,archived FROM tasks ORDER BY task_id").all()).toEqual([
         { task_id: ids.archived, archived: 1 },
         { task_id: ids.explicit, archived: 0 },
@@ -104,7 +106,6 @@ it("builds old-release owned/foreign/archived/explicit membership with committed
     cli.exec("CREATE TABLE unexpected_release_drift(id TEXT)");
     await expect(verifyFrozenSchema(source, "cli")).rejects.toThrow(/v0.1.2 schema/);
   } finally {
-    if (index.isOpen) index.close();
     cli.close();
     await rm(directory, { recursive: true, force: true });
   }
@@ -118,9 +119,13 @@ it("keeps the frozen v0.1.2 schema bytes through a Windows-style Git checkout", 
   const output = join(directory, "checkout");
   const origin = JSON.parse(await readFile(join(root, fixture, "origin.json"), "utf8")) as {
     schemas: Record<string, { file: string; sha256: string }>;
+    hostLedger: { file: string; sha256: string };
   };
   const files = new Map(
-    Object.values(origin.schemas).map((entry) => [`${fixture}/${entry.file}`, entry.sha256]),
+    [...Object.values(origin.schemas), origin.hostLedger].map((entry) => [
+      `${fixture}/${entry.file}`,
+      entry.sha256,
+    ]),
   );
   try {
     await mkdir(repository);
