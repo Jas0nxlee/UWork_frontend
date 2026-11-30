@@ -17,6 +17,7 @@ import {
   historyText,
   ids,
   initializeExplicitDatabase,
+  initializeFrozenHostIndex,
   rows,
   seedMembership,
   verifyFrozenSchema,
@@ -170,12 +171,9 @@ try {
   ]);
   // Resolver 会优先向上查找 monorepo CLI；正式包验收必须从仓库外启动，防止测到源码运行时。
   process.chdir(data);
-  stage("bootstrapping the unmodified package to create its Host schema");
-  await launch();
-  await close();
-  await verifyFrozenSchema(taskIndex, "host");
-  // 初始化仅用来取得真实 Host 结构；移除新库及 marker 后再构造升级前状态。
-  await rm(dirname(target), { recursive: true, force: true });
+  stage("preparing the frozen v0.1.2 Host index and historical migration ledgers");
+  await mkdir(dirname(taskIndex), { recursive: true });
+  await initializeFrozenHostIndex(taskIndex);
   await exec(process.execPath, [cli, "storage-migrate"], { cwd: workspace, env, timeout: 60_000 });
   await verifyFrozenSchema(source, "cli");
   sourceKeeper = new DatabaseSync(source);
@@ -245,6 +243,23 @@ try {
   assert.deepEqual(await fingerprint(source), sourceBefore);
   await readVisibleExplicitHistory(await readVisibleHistory());
   await close();
+
+  const migratedHost = new DatabaseSync(taskIndex, { readOnly: true });
+  try {
+    // 正式 Host 必须自己执行新增迁移，旧任务仍是普通工作目录任务。
+    assert.ok(
+      migratedHost
+        .prepare("SELECT 1 FROM schema_migration WHERE id = '0010_task_worktree_root'")
+        .get(),
+    );
+    assert.equal(
+      migratedHost.prepare("SELECT worktree_root FROM tasks WHERE task_id = ?").get(ids.owned)
+        ?.worktree_root,
+      null,
+    );
+  } finally {
+    migratedHost.close();
+  }
 
   const active = new DatabaseSync(target);
   addHistory(active, ids.afterUpgrade, workspace, "PACKAGED_UPGRADE_NEW_TARGET_HISTORY");

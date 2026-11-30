@@ -12,5 +12,10 @@
       "source": "packages/services/src/project-storage/schema.baseline.sql",
       "sha256": "bed843d0594ebccf12619277169b7e05fdd1b11e5221a5071059881757b6cb30"
     }
+  },
+  "hostLedger": {
+    "file": "host-ledger-v0.1.2.sql",
+    "source": "v0.1.2 scripts/check-sqlite-schema.ts Host initialization in an empty profile; applied timestamps normalized to zero",
+    "sha256": "0001552fd4644d1e414a34884d8f0ae8533b3de900ff8ffa6f32b48af4b6d680"
   }
 }

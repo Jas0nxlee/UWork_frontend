@@ -114,5 +114,5 @@ sequenceDiagram
 5. 真实 prepare-storage 子进程握手与大清单文件；重复启动不重复迁移。
 6. 隔离桌面升级：旧路径历史 → 新版首次启动 → 查看完整历史/续聊 → 新任务写新库 → 重启；运行现有调用轨迹 E2E，保留发布包验收与源码验证的边界。
 7. Main 引用 Host 启动协调器时，Host 的 TypeScript 声明缓存独立于打包 `out/host`，只生成声明。桌面构建清理 bundle 后再次执行 `pnpm typecheck` 仍应通过，类型检查不能覆盖运行产物。
-8. 发布的五个平台包在原生构建后执行无 Node Inspector 的 Chromium CDP 升级门禁。夹具的物理 schema 冻结自 `v0.1.2`，以正式包自身的 CLI/Host 初始化后核对冻结 schema，再写入合成的默认库 owned/archived/foreign 历史及单独显式库会话。测试进程和子进程 cwd/HOME/USERPROFILE/所有数据根均在临时目录，清除继承的会话库与迁移开关覆盖，不能误用 monorepo CLI；由生产 Host 默认授予升级开关。验收默认归属历史迁入、foreign 与显式库不导入、旧库及其 WAL 不变、可见 UI 正文，以及完全退出后目标新增会话与账本保持。门禁使用未改写的打包目录可执行文件，不等同于各安装器覆盖安装或真实用户数据验收。
+8. 发布的五个平台包在原生构建后执行无 Node Inspector 的 Chromium CDP 升级门禁。夹具的物理 schema 冻结自 `v0.1.2`，Host 夹具使用 v0.1.2 标签的冻结 SQL 和该标签在空数据目录生成的迁移账本，CLI 初始化结果核对冻结 schema 后，再写入合成的默认库 owned/archived/foreign 历史及单独显式库会话。测试进程和子进程 cwd/HOME/USERPROFILE/所有数据根均在临时目录，清除继承的会话库与迁移开关覆盖，不能误用 monorepo CLI；由生产 Host 默认授予升级开关。验收默认归属历史迁入、foreign 与显式库不导入、旧库及其 WAL 不变、可见 UI 正文，以及完全退出后目标新增会话与账本保持。门禁使用未改写的打包目录可执行文件，不等同于各安装器覆盖安装或真实用户数据验收。
 9. Windows 正式包夹具刻意将 HOME 指向另一自有临时目录、USERPROFILE 指向真实旧库夹具目录，数据根/Desktop home 仍显式指向旧库夹具目录。源库经真实维护 CLI 按旧版 Node home 语义创建；项目显式配置使用 `~/explicit-project/explicit-history.sqlite`，只有 seed 子进程使用绝对 DB 覆盖。升级后必须真实点击默认及显式项目会话，分别看到原正文，不能仅凭显式文件未变断言路由正确。其他平台保持既有 HOME 场景，所有源哈希、隔离和重启断言保留。
