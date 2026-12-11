@@ -1,0 +1,157 @@
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  createPresetExpertSessionId,
+  inheritPresetExpertSessionId,
+  presetExpertForSession,
+} from "@zcode/shared";
+import { loadPresetExpert } from "../../src/session-execution/index.js";
+
+const root = fileURLToPath(new URL("../../../bundled-skills/skills", import.meta.url));
+const id = createPresetExpertSessionId("software", "123");
+describe("distributed main-session expert", () => {
+  it("keeps old sessions ordinary and rejects removed experts", () => {
+    expect(presetExpertForSession("session_abc")).toBeUndefined();
+    expect(presetExpertForSession(id)).toBe("software");
+    const fork = inheritPresetExpertSessionId(id, "sess_fork");
+    expect(presetExpertForSession(fork)).toBe("software");
+    expect(inheritPresetExpertSessionId(id, fork)).toBe(fork);
+    expect(inheritPresetExpertSessionId("ordinary", "sess_fork")).toBe("sess_fork");
+    expect(() => inheritPresetExpertSessionId("ordinary", fork)).toThrow();
+    expect(() => presetExpertForSession(id.replace("software", "removed"))).toThrow();
+  });
+  it("restricts skill discovery, direct loads and document queries", async () => {
+    const expert = await loadPresetExpert("software", root);
+    const request = { workingDirectory: process.cwd(), roots: [] };
+    const catalog = await expert.skillPort.discoverSkills(request);
+    expect(catalog.skills.map((skill) => skill.name)).toEqual(["verification-before-completion"]);
+    expect(
+      (await expert.skillPort.loadSkill({ ...request, name: "verification-before-completion" }))
+        .content,
+    ).toContain("The Iron Law");
+    await expect(
+      expert.skillPort.loadSkill({ ...request, name: "dynamic-workflows" }),
+    ).rejects.toThrow();
+    expect(expert.search({ query: "verify:pre-push" })).toContain("pre-push-hook.md:");
+    expect(() => expert.search({ query: "test", path: "/tmp" })).toThrow();
+    expect(expert.registry.get("Bash")).toBeUndefined();
+  });
+  it("rejects modified references and ignores caller supplied skill roots", async () => {
+    const dir = await mkdtemp(resolve(tmpdir(), "expert-assets-"));
+    try {
+      const target = resolve(dir, "preset-resources/software");
+      await cp(resolve(root, "preset-resources/software"), target, { recursive: true });
+      const expert = await loadPresetExpert("software", dir);
+      await writeFile(
+        resolve(target, "verification-before-completion/SKILL.md"),
+        "untrusted replacement",
+      );
+      const loaded = await expert.skillPort.loadSkill({
+        name: "verification-before-completion",
+        workingDirectory: dir,
+        roots: [{ path: target, scope: "user", priority: 99, source: "agents" }],
+      });
+      expect(loaded.content).toContain("The Iron Law");
+      await expect(loadPresetExpert("software", dir)).rejects.toThrow("integrity");
+      await cp(
+        resolve(root, "preset-resources/software/verification-before-completion/SKILL.md"),
+        resolve(target, "verification-before-completion/SKILL.md"),
+      );
+      await writeFile(resolve(target, "pre-push-hook.md"), "untrusted reference");
+      await expect(loadPresetExpert("software", dir)).rejects.toThrow("integrity");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  it("fails closed on missing distributed resources", async () => {
+    await expect(loadPresetExpert("software", resolve(root, "absent"))).rejects.toThrow();
+  });
+});
+
+it("executes bound tools and restores the same expert and transcript from SQLite", async () => {
+  const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
+  const dir = await mkdtemp(resolve(tmpdir(), "preset-expert-test-"));
+  const requests: import("@zcode/contracts").ModelRequest[] = [];
+  const modelSelection = {
+    providerId: "zai",
+    modelId: "glm-4.6",
+    options: { reasoningLevel: "low" },
+  };
+  const start = (sessionId: string, resume = false) =>
+    createRegistryBackedTestApp({
+      env: { ZCODE_STORAGE_DIR: dir },
+      skipUserConfig: true,
+      resume,
+      sessionId: sessionId as import("@zcode/contracts").SessionId,
+      runtimeConfig: { workingDirectory: dir, modelSelection, modelStreaming: "on", mode: "yolo" },
+      modelExecutor: {
+        async generateText() {
+          return { text: "done", finishReason: "stop", usage: {} };
+        },
+        async *streamText(request) {
+          requests.push(request);
+          if (requests.length === 1) {
+            yield {
+              type: "tool_call",
+              toolCall: {
+                id: "bound-search",
+                name: "SearchExpertKnowledge",
+                input: { query: "verify:pre-push" },
+              },
+            };
+            yield {
+              type: "tool_call",
+              toolCall: {
+                id: "bound-skill",
+                name: "Skill",
+                input: { skill: "verification-before-completion" },
+              },
+            };
+            yield { type: "finish", finishReason: "tool-calls", usage: {} };
+            return;
+          }
+          yield { type: "text_delta", text: "done" };
+          yield { type: "finish", finishReason: "stop", usage: {} };
+        },
+      },
+    });
+  let app = await start(id);
+  try {
+    await app.submitPrompt("E2E_PRESET_EXPERT");
+    const first = requests[0]!;
+    expect(JSON.stringify(first.messages.filter((message) => message.role === "system"))).toContain(
+      "你是软件专家",
+    );
+    expect(first.tools?.map((tool) => tool.name).sort()).toEqual([
+      "SearchExpertKnowledge",
+      "Skill",
+    ]);
+    const results = JSON.stringify(
+      requests.at(-1)?.messages.filter((message) => message.role === "tool"),
+    );
+    expect(results).toContain("pre-push-hook.md:");
+    expect(results).toContain("The Iron Law");
+    await app.close();
+    app = await start(id, true);
+    await app.resume();
+    expect(JSON.stringify(await app.loadSessionTranscript())).toContain("E2E_PRESET_EXPERT");
+    await app.submitPrompt("E2E_PRESET_CONTINUE");
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain("你是软件专家");
+    expect(
+      app.runtime
+        .getTools()
+        .map((tool) => tool.name)
+        .sort(),
+    ).toEqual(["SearchExpertKnowledge", "Skill"]);
+    await app.close();
+    app = await start("ordinary-session");
+    expect(app.runtime.getTools().some((tool) => tool.name === "Bash")).toBe(true);
+    expect(app.runtime.getToolRegistry().get("SearchExpertKnowledge")).toBeUndefined();
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);

@@ -224,6 +224,7 @@ export type ZCodeAgentCuaPermissionObservation = CuaPermissionObservation &
   ZCodeAgentWorkspaceTarget;
 
 export interface ZCodeAgentCreateSessionParams extends ZCodeAgentWorkspaceTarget {
+  presetExpertId?: import("@zcode/shared").PresetExpertId;
   projectId?: string | null;
   additionalDirectories?: string[];
   sessionId?: string;

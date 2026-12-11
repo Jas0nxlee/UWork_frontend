@@ -2028,8 +2028,38 @@ export type ZCodeSessionSubagentsResult = z.infer<typeof zcodeSessionSubagentsRe
 /** 服务端 feature key 的取值域在协议里的 zod 形态（packages/shared/src/dynamic-workflow-feature.ts）。 */
 export const zcodeDynamicWorkflowModeSchema = z.enum(DYNAMIC_WORKFLOW_MODES);
 
+/** Published main-session profiles. The reserved ID travels through existing history and resume paths. */
+export const PRESET_EXPERT_IDS = ["software"] as const;
+export type PresetExpertId = (typeof PRESET_EXPERT_IDS)[number];
+const presetExpertIdSchema = z.enum(PRESET_EXPERT_IDS);
+const expertSessionPrefix = "session_preset.";
+
+export function isTopicOfPresetExpert(sessionId: string, expert: PresetExpertId): boolean {
+  return sessionId.startsWith(`${expertSessionPrefix}${expert}.`);
+}
+
+export function createPresetExpertSessionId(expert: PresetExpertId, nonce: string): string {
+  return `${expertSessionPrefix}${presetExpertIdSchema.parse(expert)}.${nonce}`;
+}
+
+export function presetExpertForSession(sessionId: string): PresetExpertId | undefined {
+  if (!sessionId.startsWith(expertSessionPrefix)) return undefined;
+  const fields = sessionId.slice(expertSessionPrefix.length).split(".");
+  if (fields.length !== 2 || !fields[1]) throw new Error("Invalid preset expert session ID");
+  return presetExpertIdSchema.parse(fields[0]);
+}
+
+/** Branches which copy a transcript must keep its published resource binding. */
+export function inheritPresetExpertSessionId(parentId: string | null, candidate: string): string {
+  const expert = parentId ? presetExpertForSession(parentId) : undefined;
+  const reserved = presetExpertForSession(candidate);
+  if (reserved && reserved !== expert) throw new Error("Invalid fork expert binding");
+  return expert && !reserved ? createPresetExpertSessionId(expert, candidate) : candidate;
+}
+
 export const zcodeSessionCreateParamsSchema = z
   .object({
+    presetExpertId: presetExpertIdSchema.optional(),
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     sessionId: nonEmptyString.optional(),
     workspace: zcodeWorkspaceRefSchema,

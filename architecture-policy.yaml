@@ -970,6 +970,21 @@ modules:
       app: app
     layerOrder: [ contract, domain, app, adapters ]
     owner: model-provider
+  # managed-worktree-tasks：由 architecture:adopt 登记
+  - id: managed-worktree-tasks
+    roots:
+      - packages/services/src/managed-worktree-tasks
+    managed: true
+    requires:
+      - project-storage
+      - rpc
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/managed-worktree-tasks/index.ts
+      - packages/services/src/managed-worktree-tasks/contract.ts
+    layers:
+      app: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

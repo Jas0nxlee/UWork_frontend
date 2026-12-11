@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { access, cp } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageAgentBundle } from "../packages/desktop/scripts/stage-agent-bundle.mjs";
@@ -113,11 +113,16 @@ async function verifyRequiredDevPluginRuntimeArtifacts() {
  *
  * dev 只跑宿主平台，所以 platformKey 直接取 process；打包链的跨平台 target 由它自己解析。
  */
-function stageDevAgentBundle() {
-  stageAgentBundle({
+async function stageDevAgentBundle() {
+  const { stagedBundlePath } = stageAgentBundle({
     repoRoot,
     platformKey: `${process.platform}-${process.arch}`,
   });
+  await cp(
+    resolve(repoRoot, "apps/zcode-cli/packages/bundled-skills"),
+    resolve(dirname(stagedBundlePath), "packages/bundled-skills"),
+    { recursive: true },
+  );
 }
 
 function runBootstrapWithRemoteBuild() {
@@ -152,7 +157,7 @@ function runBootstrapWithRemoteBuild() {
 
 if (useBootstrapWithRemoteBuild) {
   runBootstrapWithRemoteBuild();
-  stageDevAgentBundle();
+  await stageDevAgentBundle();
   stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });
   process.exit(0);
 }
@@ -174,7 +179,7 @@ if (!useTurboBuild) {
     env: pnpmRunEnv,
     stdio: "inherit",
   });
-  stageDevAgentBundle();
+  await stageDevAgentBundle();
   stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });
   process.exit(0);
 }
@@ -196,5 +201,5 @@ runCommand(
     stdio: "inherit",
   },
 );
-stageDevAgentBundle();
+await stageDevAgentBundle();
 stageDevCuaPluginRuntime({ env: cuaPluginRuntimeStagingEnv });

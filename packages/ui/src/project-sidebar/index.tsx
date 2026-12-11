@@ -46,6 +46,7 @@ import { ProjectEditor } from "@/project-sidebar/ProjectEditor.js";
 import { RemoteProjectPicker } from "@/project-sidebar/RemoteProjectPicker.js";
 import { ProjectSections } from "@/project-sidebar/ProjectSections.js";
 import { ProjectSidebarListHeader } from "@/project-sidebar/ProjectSidebarListHeader.js";
+import { PresetExpertNavigation } from "./PresetExpertNavigation.js";
 import { ProjectSidebarNavigation } from "@/project-sidebar/ProjectSidebarNavigation.js";
 import { HomeOnlyWorkspaceRows } from "@/project-sidebar/HomeOnlyWorkspaceRows.js";
 import { WorkspaceSidebarFooter } from "@/WorkspaceSidebarFooter.js";
@@ -232,6 +233,9 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
               ) : null}
               {/* 原因：顶层新建显式传 null 会抹掉当前项目；省略归属，让 Root 与快捷键共用继承路径。 */}
               <ProjectSidebarNavigation props={props} onCreate={() => props.onCreateTask()} />
+              {props.isDesktop && !props.isWebRemoteControl && props.workspacePath ? (
+                <PresetExpertNavigation {...props} />
+              ) : null}
               <div
                 data-testid="sidebar-task-list-region"
                 className="flex min-h-0 flex-1 flex-col border-t border-border/50 pt-3 [anchor-name:--sidebar-task-list-divider]"

@@ -1,5 +1,7 @@
 # Conversation Session E2E Coverage Matrix
 
+PX01–PX02 由 macOS Electron 用例 [preset-expert.test.ts](../../packages/desktop/test/e2e/conversation-session/manual-review/pending/preset-expert.test.ts) 验证新建、续聊、重启、跨项目与普通对话。模型为本地 HTTP 回放。PX03–PX04 的技能调用、检索范围、缺失与篡改资源由 [CLI 运行时测试](../../apps/zcode-cli/packages/bootstrap/tests/session-execution/preset-expert.test.ts) 覆盖。详见[产品规则及验证入口](../../specs/preset-expert.md)。
+
 ## 项目与任务草稿生命周期（PD，2026-10-16）
 
 PD01–PD12 定义及分层验证见 [统一生命周期规格](../ui/project-task-draft-lifecycle.md#本轮验证记录2026-10-16)。产品语义 accepted；自动化保持 manual-review/pending，未自动转正或加入 CI。

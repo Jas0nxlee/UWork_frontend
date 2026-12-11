@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "caseName": "preset-expert",
+  "spec": "./test/e2e/conversation-session/preset-expert.test.ts",
+  "fixtures": [
+    {
+      "id": "preset-expert-main",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "Desktop verifies the real outgoing expert role and tool catalog before returning a repeatable reply."
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_PRESET_EXPERT_HELLO"
+        ],
+        "bodyIncludes": [
+          "你是软件专家",
+          "SearchExpertKnowledge",
+          "verification-before-completion"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "expert-reply",
+          "inputTokens": 128,
+          "outputTokens": 12,
+          "text": "expert-chat-reply"
+        }
+      }
+    },
+    {
+      "id": "ordinary-control",
+      "metadata": {
+        "kind": "main",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "Verify that an ordinary conversation in the second project retains its ordinary tool catalog."
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": [
+          "E2E_ORDINARY_CHAT_HELLO"
+        ],
+        "bodyIncludes": [
+          "Bash"
+        ],
+        "bodyExcludes": [
+          "SearchExpertKnowledge",
+          "你是软件专家",
+          "Generate a concise title"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "ordinary-reply",
+          "inputTokens": 128,
+          "outputTokens": 12,
+          "text": "ordinary-control-reply"
+        }
+      }
+    },
+    {
+      "id": "preset-expert-title",
+      "metadata": {
+        "kind": "title",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "为专家与普通话题提供确定的标题，覆盖客户端的后台标题请求。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "Generate a concise title"
+        ],
+        "lastUserMessageIncludes": [
+          "E2E_"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "Verification discussion"
+      }
+    }
+  ]
+}

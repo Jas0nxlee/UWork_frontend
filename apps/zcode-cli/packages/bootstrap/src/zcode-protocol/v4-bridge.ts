@@ -1,4 +1,4 @@
-import { isReadonlyAgentSessionKind } from "@zcode/shared";
+import { inheritPresetExpertSessionId, isReadonlyAgentSessionKind } from "@zcode/shared";
 import {
   classifyLocalSessionDirectory,
   resolveWorkspaceHookTrustIdentityForWorkspace,
@@ -1443,7 +1443,7 @@ export function createConversationV4Gateway(
             )
             .at(-1)
         : undefined;
-      const forkedSessionId = String(createSessionId());
+      const forkedSessionId = inheritPresetExpertSessionId(sessionId, createSessionId());
       const input = resolveInputCommandForAdmission(
         envelope,
         forkedSessionId,

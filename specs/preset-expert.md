@@ -1,0 +1,48 @@
+# 随包专家主会话
+
+软件专家供桌面项目中的用户持续讨论设计、故障定位、验证与验收。侧栏列出分发方提供的专家，每行可继续最近话题或新开话题。最近按当前 workspaceIdentity（空值回退 workspacePath）、项目和专家过滤未归档任务，再按 CLI 更新时间排序。没有匹配项时创建独立主会话。新开话题立即持久化，即使尚未输入也可恢复。
+
+```mermaid
+sequenceDiagram
+  participant UI as 项目侧栏
+  participant Host as 项目及任务索引
+  participant CLI as 主会话运行时
+  UI->>Host: 从当前项目投影选择最近专家会话
+  UI->>Host: 无匹配或另开话题时请求指定预置专家
+  Host->>CLI: 预留任务归属并创建持久会话
+  CLI->>CLI: 从稳定会话标识解析发布方配置并验证资源
+  CLI-->>UI: 返回可继续聊天的会话
+  UI->>CLI: 通过现有会话命令发送或恢复
+```
+
+CLI 会话 ID 的保留前缀携带稳定专家键。Host 与 CLI 使用同一个协议解析器。普通历史 ID 保持原语义。未知专家键或缺少随包资源时明确报错。创建字段经过严格协议校验，旧 CLI 不支持时终止。分发前维护专家名录、职责、技能源文件及知识文档指纹，打包收录资产。此版样例取本仓库 verification-before-completion 技能和 pre-push 测试文档。真实企业检索接入时，发布方需要提供已授权的后端绑定，并在真实账号下分别核验授权和拒绝结果。
+
+新建和冷恢复使用同一运行时装配。角色进入系统上下文。Skill 工具发现和加载均限定到分发清单。检索只接收查询文本，返回匹配的随包文档和行号。工具调用继续使用原权限执行器。普通用户可以选择专家、项目、话题和模型。配置文件随产品维护，界面没有绑定编辑器。
+
+| 场景 | 验收 |
+| --- | --- |
+| PX01 首次点击、再点、另开 | 首次出现可输入的主聊天，再点回到同一话题，另开生成新 ID |
+| PX02 重启、跨项目、普通历史 | 冷打开保留角色和正文，只选当前项目最近专家话题，普通聊天继续原有行为 |
+| PX03 资源绑定 | 系统身份、实际工具调用、技能正文与知识出处可核查；同名用户技能、外部路径、未绑定工具无法替代绑定 |
+| PX04 失败 | 资源缺少、指纹不匹配、未知键和旧运行时均不降级为普通聊天 |
+
+## 分发前替换资料
+
+1. 在 `apps/zcode-cli/packages/bundled-skills/skills/preset-resources/software/` 放入已获准随包交付的 UTF-8 文档和技能目录，保留许可证。样例技能来自仓库内 Superpowers 插件的同名目录（MIT），样例资料来自 `docs/testing/pre-push-hook.md`。
+2. 在 `apps/zcode-cli/packages/bootstrap/src/session-execution/preset-expert.ts` 的 `profiles` 修改角色和绑定清单，登记按 LF 换行计算的 SHA-256。资料由本地工具逐行匹配，工具参数仅有查询字符串。企业在线库需要独立接入查询端口，服务端按实际用户权限和发布方指定库共同限定结果。
+3. 桌面和 SEA 的必备资产清单分别在 `packages/desktop/scripts/prepare-agent-node-bundle.mjs`、`apps/zcode-cli/packages/cli/scripts/sea-bundled-skill-assets.mjs`。更换绑定后同步更新对应路径，重跑运行时用例和桌面用例。新增专家还须扩展共享协议的 `PRESET_EXPERT_IDS` 和双语显示名。
+
+
+## 验证入口
+
+- 运行时测试在 `apps/zcode-cli/packages/bootstrap/tests/session-execution/preset-expert.test.ts`。测试模型请求两个绑定工具，检查工具正文，再关闭应用、重新打开 SQLite 并续聊。同一套测试覆盖替换文件、未绑定技能、外部路径和普通会话。
+- 桌面用例在 `packages/desktop/test/e2e/conversation-session/manual-review/pending/preset-expert.test.ts`。用户在两个真实本地项目间操作，覆盖重开客户端、继续话题和普通任务。HTTP 模型使用本地回放，专家与普通请求分别匹配各自的工具和系统上下文。
+- 在仓库根目录运行下面的命令可复现桌面用例。运行前准备桌面构建依赖和与 Electron 匹配的 ChromeDriver。测试账号可以走客户端自带的匿名入口。
+
+```sh
+E2E_PROVIDER_HTTP_MODE=replay \
+E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json,packages/desktop/test/e2e/fixtures/upstream/conversation-session/preset-expert.json \
+ZCODE_E2E_MANUAL_REVIEW=1 \
+pnpm --filter @zcode/desktop exec wdio run wdio.conf.ts \
+  --spec ./test/e2e/conversation-session/manual-review/pending/preset-expert.test.ts
+```

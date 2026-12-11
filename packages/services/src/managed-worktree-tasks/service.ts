@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { Emitter } from "@zcode/rpc";
 import {
+  inheritPresetExpertSessionId,
   MANAGED_WORKTREE_OUTPUT_LIMIT,
   type CreateManagedWorktreeResult,
   type ManagedWorktreeCreation,
@@ -305,7 +306,10 @@ export function createManagedWorktreeService(
     // 真实任务忙时会被拦成"worktree 正在使用"。主目录中的会话不能按目录整体卸载，不处理。
     if (!state.localMode && state.created)
       await unloadFailedSessionsIn(state, state.created.worktree.path);
-    state.sessionId = `${SESSION_ID_PREFIX}${randomUUID()}`;
+    state.sessionId = inheritPresetExpertSessionId(
+      state.record.parentSessionId,
+      `${SESSION_ID_PREFIX}${randomUUID()}`,
+    );
     state.commandId = randomUUID();
     // 上一次命令已有结论，之后不再按它查询。
     state.sentCommand = null;
@@ -578,7 +582,10 @@ export function createManagedWorktreeService(
       // worktree 从父任务 cwd 检出（父任务本身可能在另一个 worktree 中）。
       sourcePath: parent.cwd ?? parent.workspacePath,
       created: null,
-      sessionId: `${SESSION_ID_PREFIX}${randomUUID()}`,
+      sessionId: inheritPresetExpertSessionId(
+        envelope.sessionId,
+        `${SESSION_ID_PREFIX}${randomUUID()}`,
+      ),
       sentCommand: null,
       commandId: envelope.commandId,
       localMode: false,

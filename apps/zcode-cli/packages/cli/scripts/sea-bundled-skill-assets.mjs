@@ -16,6 +16,9 @@ export const bundledSkillPackRequiredPaths = [
   "skills/dynamic-workflows/SKILL.md",
   "skills/dynamic-workflows/patterns.md",
   "skills/dynamic-workflows/examples.md",
+  "skills/preset-resources/software/pre-push-hook.md",
+  "skills/preset-resources/software/verification-before-completion/SKILL.md",
+  "skills/preset-resources/software/verification-before-completion/LICENSE",
 ];
 
 export const collectSeaBundledSkillAssets = async ({ root, stagingDirectory }) => {

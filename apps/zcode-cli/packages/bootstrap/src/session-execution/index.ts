@@ -4,3 +4,4 @@ export {
   runWithSessionResidencyFinalization,
   type SessionResidencyFinalizationOwner,
 } from "./residency-lease.js";
+export { loadPresetExpert } from "./preset-expert.js";

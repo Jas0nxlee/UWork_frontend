@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "caseName": "preset-expert",
+  "spec": "./test/e2e/conversation-session/preset-expert.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/preset-expert.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "preset-expert-main",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "Desktop verifies the real outgoing expert role and tool catalog before returning a repeatable reply."
+    },
+    {
+      "id": "ordinary-control",
+      "kind": "main",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "Verify that an ordinary conversation in the second project retains its ordinary tool catalog."
+    },
+    {
+      "id": "preset-expert-title",
+      "kind": "title",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "为专家与普通话题提供确定的标题，覆盖客户端的后台标题请求。"
+    }
+  ]
+}
