@@ -9,3 +9,5 @@ session record 始终是 residencyFinalizationCount 的唯一 owner；租约不�
 ```
 
 不创建队列、缓存、定时器或第二份会话状态。同步异常与异步失败均保留原错误。
+
+专家直接会话由 bootstrap 解析稳定键并提供当前 Agent 定义和绑定资料。Core 在每轮接纳输入后、模型请求前装配角色及受限工具。委派子会话复用相同发布方资料装配和子 Agent 的技能、MCP 规则。

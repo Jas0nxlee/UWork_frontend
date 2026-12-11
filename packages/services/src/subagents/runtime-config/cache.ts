@@ -11,7 +11,7 @@ import {
   createSubagentConfigScope,
   type SubagentFileChanges,
   type SubagentConfigLoadContext,
-} from "#src/subagents/subagentConfigScope.js";
+} from "./scope.js";
 
 const logger = createServiceLogger("subagentRuntimeConfig");
 const INITIAL_LOAD_WAIT_MS = 5000;
@@ -161,7 +161,31 @@ export function createSubagentRuntimeConfigCache(reader: ConfigReader) {
     }
     assertActive();
   }
+  const documentScopes = () => [...(user ? [user.scope] : []), ...workspaces.values()];
   return {
+    isDirectChatFile(path: string) {
+      return documentScopes().some(
+        (scope) => scope.value?.get(resolve(path))?.profile?.allowDirectChat,
+      );
+    },
+    isDirectChatUser(name: string) {
+      return (
+        user?.scope.value &&
+        profiles(user.scope.value).some(
+          (profile) => profile.allowDirectChat && profile.name.toLowerCase() === name.toLowerCase(),
+        )
+      );
+    },
+    async publishDirectChatWrite(changes: SubagentFileChanges) {
+      // 目录从磁盘立即列出新定义，运行时只读已发布快照。设置写入完成后将相同路径
+      // 投递给既有 scope，并等待该批次发布，避免直聊首轮或撤销后的下一轮读到旧权限。
+      const scopes = [...documentScopes(), ...(state ? [state.scope] : [])];
+      for (const scope of scopes) scope.queueCommittedFiles(changes);
+      while (scopes.some((scope) => scope.busy)) {
+        await Promise.all(scopes.filter((scope) => scope.busy).map((scope) => scope.settle()));
+      }
+      publish();
+    },
     async prepare(workspace?: Workspace) {
       assertActive();
       const initializing: Scope<unknown>[] = [];

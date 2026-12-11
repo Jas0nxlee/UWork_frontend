@@ -45,7 +45,10 @@ export function initializeRuntimeTooling(
   };
 }
 
-function registerRuntimeBuiltInTools(runtime: AgentRuntimeInternal, deps: AgentRuntimeDeps): void {
+export function registerRuntimeBuiltInTools(
+  runtime: AgentRuntimeInternal,
+  deps: AgentRuntimeDeps,
+): void {
   const nodeReplEnabled = runtime.config.runtimeFeatures?.nodeRepl === true;
   runtime.sessionControlKind = sessionControlForRuntime(
     deps.sessionControl,
@@ -152,7 +155,7 @@ function createRuntimeHookRunner(
   return hookRunner;
 }
 
-function createRuntimeToolExecutor(
+export function createRuntimeToolExecutor(
   runtime: AgentRuntimeInternal,
   deps: AgentRuntimeDeps,
   hookRunner: HookRunner | undefined,

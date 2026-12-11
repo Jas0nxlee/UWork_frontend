@@ -1,3 +1,4 @@
+import catalog from "../../../../../packages/shared/src/published-subagents/catalog.generated.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -16,14 +17,9 @@ export const bundledSkillPackRequiredPaths = [
   "skills/dynamic-workflows/SKILL.md",
   "skills/dynamic-workflows/patterns.md",
   "skills/dynamic-workflows/examples.md",
-  "skills/preset-resources/hardware/board-interface-review/SKILL.md",
-  "skills/preset-resources/hardware/sensor-board.md",
-  "skills/preset-resources/logic/rtl-handshake-review/SKILL.md",
-  "skills/preset-resources/logic/stream-interface.md",
-  "skills/preset-resources/mechanical/assembly-fit-review/SKILL.md",
-  "skills/preset-resources/mechanical/enclosure-fit.md",
-  "skills/preset-resources/software/pre-push-hook.md",
-  "skills/preset-resources/software/verification-before-completion/SKILL.md",
+  ...catalog.flatMap(({ id, files }) =>
+    ["AGENT.md", ...Object.keys(files)].map((path) => `skills/preset-resources/${id}/${path}`),
+  ),
   "skills/preset-resources/software/verification-before-completion/LICENSE",
 ];
 

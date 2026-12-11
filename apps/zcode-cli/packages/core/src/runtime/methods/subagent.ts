@@ -47,6 +47,7 @@ import {
   buildSubagentChildDisallowRules,
   filterSubagentChildToolNames,
 } from "../../subagent/tool-policy.js";
+import { isToolNameDisallowed } from "../../tool/tool-visibility.js";
 import { isSubagentDispatchToolName } from "../../tool/compat.js";
 import { resolveEmbeddedSearchBranchCapability } from "../../embedded-search/capability.js";
 import { getSessionShellEnvironment } from "./session-shell-environment.js";
@@ -127,6 +128,18 @@ export function createDefaultSubagentPort(
             )
           : undefined;
         if (expertId && !expert) throw new Error("Preset expert resources unavailable");
+        const knowledgeRegistry =
+          !expert &&
+          request.profile.knowledge?.length &&
+          (!this.config.toolAllowlist ||
+            this.config.toolAllowlist.includes("SearchExpertKnowledge")) &&
+          !isToolNameDisallowed("SearchExpertKnowledge", this.config.toolDisallowlist) &&
+          !isToolNameDisallowed("SearchExpertKnowledge", request.disallowedTools) &&
+          (request.allowedTools.length === 0 ||
+            request.allowedTools.includes("*") ||
+            request.allowedTools.includes("SearchExpertKnowledge"))
+            ? await deps.loadAgentKnowledge?.(request.profile)
+            : undefined;
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
@@ -343,7 +356,9 @@ export function createDefaultSubagentPort(
             mcp: childMcpAccess.config,
           },
           {
-            ...(expert ? { toolRegistry: expert.registry } : {}),
+            ...(expert || knowledgeRegistry
+              ? { toolRegistry: expert?.registry ?? knowledgeRegistry }
+              : {}),
             agentTelemetry: this.agentTelemetry.port,
             agentTelemetryCausation: this.agentTelemetry.captureCausation(),
             // 前台 child 的生命周期被父 Agent Tool await，使用真实父子 Span；后台 child
@@ -676,9 +691,14 @@ interface ResolvedSubagentMcpAccess {
   snapshot: McpConnectionSnapshot | undefined;
 }
 
-async function resolveSubagentMcpAccess(
+type AgentMcpRequest = Pick<
+  ExploreSubagentRuntimeRequest,
+  "agentType" | "allowedTools" | "profile"
+>;
+
+export async function resolveSubagentMcpAccess(
   this: AgentRuntimeInternal,
-  request: ExploreSubagentRuntimeRequest,
+  request: AgentMcpRequest,
   officialCuaServerNames: ReadonlySet<string>,
 ): Promise<ResolvedSubagentMcpAccess> {
   if (!shouldBorrowParentMcp(request)) {
@@ -740,7 +760,7 @@ async function resolveSubagentMcpAccess(
   };
 }
 
-function shouldBorrowParentMcp(request: ExploreSubagentRuntimeRequest): boolean {
+function shouldBorrowParentMcp(request: AgentMcpRequest): boolean {
   if ((request.profile.mcpServers?.length ?? 0) > 0) return true;
   if (request.allowedTools.length === 0 || request.allowedTools.includes("*")) return true;
   return request.allowedTools.some((toolName) => {
@@ -749,8 +769,8 @@ function shouldBorrowParentMcp(request: ExploreSubagentRuntimeRequest): boolean 
   });
 }
 
-function validateSubagentMcpRequirements(
-  request: ExploreSubagentRuntimeRequest,
+export function validateSubagentMcpRequirements(
+  request: AgentMcpRequest,
   effectiveAllowedTools: readonly string[],
   access: ResolvedSubagentMcpAccess,
 ): void {
@@ -812,7 +832,7 @@ function isMcpServerSelector(toolName: string): boolean {
 }
 
 function createSubagentMcpUnavailableError(
-  request: ExploreSubagentRuntimeRequest,
+  request: AgentMcpRequest,
   requiredToolNames: readonly string[] = [],
 ) {
   return createCoreError(
@@ -828,7 +848,7 @@ function createSubagentMcpUnavailableError(
   );
 }
 
-function resolveSubagentSkillPort(
+export function resolveSubagentSkillPort(
   parentSkillPort: SkillPort | undefined,
   skillNames: readonly string[] | undefined,
   cuaPolicy: OfficialCuaPolicy,

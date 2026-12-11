@@ -11,8 +11,7 @@ import { WorkspaceContextPath } from "@/WorkspaceHeaderSections/WorkspaceContext
 import { WorkspaceLastActivity } from "@/WorkspaceHeaderSections/WorkspaceLastActivity.js";
 /* eslint-disable max-lines -- Header 标题区当前同时承载 task 菜单、路径上下文和 workspace 级状态提示，先保持单文件收口，避免菜单链路迁移时再引入回归。 */
 import {
-  PRESET_EXPERT_IDS,
-  isTopicOfPresetExpert,
+  isDirectAgentSession,
   parseRemoteWorkspaceIdentity,
   remoteHostIdFromWorkspaceIdentity,
   type RemoteTarget,
@@ -542,7 +541,7 @@ export function WorkspaceHeaderTitleSection({
         !readOnlyReason &&
         !isWebRemoteControl &&
         activeTaskId &&
-        PRESET_EXPERT_IDS.some((id) => isTopicOfPresetExpert(activeTaskId, id)) && (
+        isDirectAgentSession(activeTaskId) && (
           <ExpertProjectMenu
             key={JSON.stringify([workspaceIdentity?.trim() || workspaceAbsPath, activeTaskId])}
             workspacePath={workspaceAbsPath}

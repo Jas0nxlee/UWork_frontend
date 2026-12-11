@@ -10,6 +10,8 @@ export interface AgentProfile {
   color?: "red" | "blue" | "green" | "yellow" | "purple" | "orange" | "pink" | "cyan";
   description: string;
   disallowedTools?: readonly string[];
+  allowDirectChat?: boolean;
+  knowledge?: readonly string[];
   injectAgentsMd?: boolean;
   maxTurns?: number;
   mcpServers?: readonly string[];
@@ -45,6 +47,8 @@ export const agentProfileSchema = z
     path: z.string().optional(),
     modelSelection: modelSelectionSchema.optional(),
     background: z.boolean().optional(),
+    allowDirectChat: z.boolean().optional(),
+    knowledge: z.array(z.string()).readonly().optional(),
     injectAgentsMd: z.boolean().optional(),
     color: z
       .enum(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"])

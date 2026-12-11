@@ -95,6 +95,10 @@ export function parseSubagentMarkdown(
       ...(permissionMode ? { permissionMode } : {}),
       ...(maxTurns ? { maxTurns } : {}),
       ...(background !== undefined ? { background } : {}),
+      ...(parseOptionalBoolean(frontmatter.allowDirectChat) ? { allowDirectChat: true } : {}),
+      ...(parseStringList(frontmatter.knowledge)
+        ? { knowledge: parseStringList(frontmatter.knowledge) }
+        : {}),
       ...(injectAgentsMd !== undefined ? { injectAgentsMd } : {}),
       ...(mcpServers ? { mcpServers } : {}),
       path: input.path,
@@ -121,6 +125,8 @@ export function serializeSubagentMarkdown(config: SubAgentConfig): string {
   }
   appendList(frontmatterLines, "tools", config.tools);
   appendList(frontmatterLines, "disallowedTools", config.disallowedTools);
+  if (config.allowDirectChat) frontmatterLines.push("allowDirectChat: true");
+  appendList(frontmatterLines, "knowledge", config.knowledge);
   appendList(frontmatterLines, "skills", config.skills);
   appendScalar(frontmatterLines, "permissionMode", config.permissionMode);
   if (config.maxTurns !== undefined) {

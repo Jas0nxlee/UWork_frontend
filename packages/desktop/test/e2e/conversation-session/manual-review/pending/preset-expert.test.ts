@@ -1,6 +1,7 @@
 import { TID_TASK_ITEM, testId } from "@zcode/shared/test-ids";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { resolveE2EStorageRoot } from "../../../helpers/e2e-runtime-paths.js";
 import { selectNativeProjectDirectories } from "../../../helpers/project-sidebar.js";
 import { sendV4PromptAndWaitAccepted } from "../../../helpers/v4-conversation.js";
 import { DEFAULT_WORKSPACE, waitForWorkspaceApp } from "../../../helpers/desktop-app.js";
@@ -36,6 +37,40 @@ describe("预置软件专家主会话", () => {
     await skipLogin.waitForClickable({ timeout: 20000 });
     await skipLogin.click();
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 60000);
+    const agentDir = join(resolveE2EStorageRoot(), "agents");
+    await mkdir(agentDir, { recursive: true });
+    const name = "direct-review-e2e";
+    const agentPath = join(agentDir, name + ".md");
+    await writeFile(
+      agentPath,
+      `---\nname: ${name}\ndescription: Review evidence\ntools: [Read]\n---\nReview the supplied evidence.`,
+    );
+    await openExpertList();
+    const customChoice = $(`[data-testid="preset-expert-user~${name}"]`);
+    expect(await customChoice.isExisting()).toBe(false);
+    await browser.keys("Escape");
+    await $('[data-testid="task-settings-button"]').click();
+    await $('[data-testid="settings-section-nav-subagents"]').click();
+    const agentRow = $(`[data-testid="subagent-row-${name}"]`);
+    await agentRow.waitForClickable();
+    await agentRow.click();
+    const toggle = $('[data-testid="subagent-allow-direct-chat"]');
+    await toggle.waitForClickable();
+    expect(await toggle.getAttribute("aria-checked")).toBe("false");
+    await toggle.click();
+    await $(
+      'form:has([data-testid="subagent-allow-direct-chat"]) button[type="submit"][data-size="lg"]',
+    ).click();
+    await browser.waitUntil(async () =>
+      (await readFile(agentPath, "utf8")).includes("allowDirectChat: true"),
+    );
+    await $('[data-testid="settings-back-button"]').click();
+    await openExpertList();
+    await customChoice.waitForClickable();
+    await customChoice.click();
+    await browser.waitUntil(
+      async () => (await active())?.startsWith(`session_preset.user~${name}.`) === true,
+    );
     const project = await $('[data-testid="virtual-project-row"]');
     await project.moveTo();
     await project.$('[data-testid="virtual-project-create-task"]').click();

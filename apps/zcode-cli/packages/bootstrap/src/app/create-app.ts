@@ -1,5 +1,11 @@
-import { loadPresetExpert } from "../session-execution/index.js";
-import { PRESET_EXPERT_IDS, publishedExpertProfile, presetExpertForSession } from "@zcode/shared";
+import { loadAgentKnowledge, loadPresetExpert } from "../session-execution/index.js";
+import {
+  customDirectAgentId,
+  publishedExpertForAgent,
+  PRESET_EXPERT_IDS,
+  publishedExpertProfile,
+  presetExpertForSession,
+} from "@zcode/shared";
 import { subagentProfilesFromSnapshot } from "../runtime-subagents/index.js";
 import {
   createCliSessionControlRuntime,
@@ -32,6 +38,7 @@ import { createNodeContextSourceAdapter } from "@zcode/adapters/context";
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 import {
+  createToolRegistry,
   AgentRuntime,
   type AgentRuntimeDeps,
   normalizeAgentProfiles,
@@ -75,6 +82,7 @@ import {
 } from "./app-config-options.js";
 import { getCliStorageRoot, getModelIoDir, projectIdFromDirectory } from "./paths.js";
 import {
+  isClosableSessionStore,
   asInputHistoryStore,
   asLocalSettingStore,
   openStartupSessionStore,
@@ -272,13 +280,31 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     const expertId = presetExpertForSession(sessionId);
     const loadExpert: NonNullable<AgentRuntimeDeps["loadPresetExpert"]> = (id, allowed, denied) =>
       loadPresetExpert(id, bundledSkillRoots[0]?.path, allowed, denied);
-    const expert = expertId
-      ? await loadExpert(
-          expertId,
-          options.runtimeConfig?.toolAllowlist,
-          options.runtimeConfig?.toolDisallowlist,
-        )
-      : undefined;
+    const customKey = expertId && !PRESET_EXPERT_IDS.includes(expertId) ? expertId : undefined;
+    const resolveDirectProfile = (key: string, profiles: typeof zcodeSubagentProfiles) => {
+      // 目录以项目定义覆盖同名用户定义；历史会话不能借同名定义切换身份。
+      const name = decodeURIComponent(key.slice(key.indexOf("~") + 1));
+      const profile =
+        profiles.findLast((p) => p.name === name && p.source === "project") ??
+        profiles.findLast((p) => p.name === name && p.source === "user");
+      if (
+        !profile?.allowDirectChat ||
+        profile.source === "built-in" ||
+        customDirectAgentId(profile.source, profile.name) !== key ||
+        publishedExpertForAgent(profile.name)
+      ) {
+        throw new Error("此 Agent 已停用、移除或未允许直接对话。");
+      }
+      return profile;
+    };
+    const expert =
+      expertId && !customKey
+        ? await loadExpert(
+            expertId,
+            options.runtimeConfig?.toolAllowlist,
+            options.runtimeConfig?.toolDisallowlist,
+          )
+        : undefined;
     const publishedProfiles = PRESET_EXPERT_IDS.map(publishedExpertProfile);
     const pluginTemplates = loadPluginAgentTemplates({ logger, plugins: pluginOutcome.plugins });
     const pluginSubagentProfiles =
@@ -310,6 +336,14 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     const ownsSessionStore = options.sessionStore === undefined;
     const sessionStore =
       options.sessionStore ?? (await openStartupSessionStore(configResult, startupTimer));
+    if (customKey && !options.resume && !(await sessionStore.getSession(sessionId))) {
+      try {
+        resolveDirectProfile(customKey, zcodeSubagentProfiles);
+      } catch (error) {
+        if (ownsSessionStore && isClosableSessionStore(sessionStore)) sessionStore.close();
+        throw error;
+      }
+    }
     let sessionControl = options.sessionControl;
     let standaloneRootProvenance: "new-independent-root" | "unverified-history" =
       "unverified-history";
@@ -422,7 +456,11 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       runtimeConfig.memory = { ...runtimeConfig.memory, enabled: false, extractionEnabled: false };
       runtimeConfig.hooks = undefined;
     }
-    const browserControlPort = expert ? undefined : options.browserControlPort;
+    if (customKey) {
+      runtimeConfig.subagents = { enabled: false, profiles: [] };
+      runtimeConfig.dynamicWorkflowEnabled = false;
+    }
+    const browserControlPort = expert || customKey ? undefined : options.browserControlPort;
     if (
       browserControlPort &&
       pluginRuntimeFeatures.browserUse === true &&
@@ -938,6 +976,30 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
       ...(expert ? { toolRegistry: expert.registry } : { loadPresetExpert: loadExpert }),
+      loadAgentKnowledge: async (profile) => {
+        const registry = createToolRegistry();
+        const entry = await loadAgentKnowledge(profile);
+        if (entry) registry.register(entry);
+        return registry;
+      },
+      ...(customKey
+        ? {
+            loadDirectAgent: async (
+              input: Parameters<NonNullable<AgentRuntimeDeps["loadDirectAgent"]>>[0],
+            ) => {
+              const current = options.readSubagentRuntimeConfig
+                ? subagentProfilesFromSnapshot(await options.readSubagentRuntimeConfig(input))
+                : await loadZCodeAgentProfiles({
+                    logger,
+                    storageRoot,
+                    workingDirectory,
+                    additionalDirectories: options.additionalDirectories,
+                  });
+              const profile = resolveDirectProfile(customKey, current.profiles);
+              return { profile, knowledge: await loadAgentKnowledge(profile) };
+            },
+          }
+        : {}),
       ...(!expert && options.readSubagentRuntimeConfig
         ? {
             loadAgentDefinitions: async (input) => {

@@ -115,7 +115,8 @@ const zhCN: Record<string, string> = {
   "project.delete": "删除项目",
   "project.showMore": "显示更多",
   "project.attachConversation": "关联会话",
-  "project.attachConversationWithFolder": "将此会话关联到「{projectName}」，并将会话所在文件夹加入该项目。",
+  "project.attachConversationWithFolder":
+    "将此会话关联到「{projectName}」，并将会话所在文件夹加入该项目。",
   "project.confirmAttachment": "确认关联",
   "project.addFolder": "将文件夹加入项目",
   "project.projects": "项目",
@@ -7372,20 +7373,12 @@ const zhCN: Record<string, string> = {
 
   // ---- 自动化 / Automations ----
   // Automations 同时包含定时任务和闲时任务，顶层入口不能误用其中一个子类型的名称。
+  "settings.subagents.form.allowDirectChat": "允许直接对话",
   "expert.choose": "选择专家",
   "expert.createProject": "新建项目",
   "expert.attachProject": "关联项目",
   "expert.noProjects": "当前设备还没有可选项目",
   "expert.heading": "预置专家",
-  "expert.hardware": "硬件专家",
-  "expert.hardware.description": "评审板卡供电、连接器引脚与接口电平，梳理联调前需要核实的证据。",
-  "expert.logic": "逻辑专家",
-  "expert.logic.description": "评审 FPGA / RTL 的时序、握手和状态机，设计仿真激励与断言。",
-  "expert.mechanical": "结构专家",
-  "expert.mechanical.description": "评审机械装配、尺寸链和公差，给出间隙核算与检验方法。",
-  "expert.software.description":
-    "可直接讨论软件设计、故障定位与验收，也可以在普通聊天中请主助手委派。",
-  "expert.software": "软件专家",
   "expert.newTopic": "新开专家话题",
   "expert.unsupported": "当前连接的运行时不支持预置专家。",
   "workspace.openScheduledSettings": "自动化",

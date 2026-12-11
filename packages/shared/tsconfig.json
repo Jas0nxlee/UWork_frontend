@@ -9,5 +9,5 @@
     // 允许 shared 编译复制该 JS，避免 dist/index.js 导出一个不存在的文件。
     "allowJs": true
   },
-  "include": ["src"]
+  "include": ["src", "src/published-subagents/catalog.generated.json"]
 }

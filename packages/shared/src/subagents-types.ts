@@ -48,6 +48,9 @@ export type AgentColor =
 export type SubagentsListMode = "allRuntimeScopes" | "settingsUserOnly";
 
 export interface AgentSummary {
+  displayName?: string;
+  displayNameEn?: string;
+  descriptionEn?: string;
   id: string;
   name: string;
   description: string;
@@ -58,6 +61,8 @@ export interface AgentSummary {
   modelSelectionOverride?: ModelSelection | null;
   tools?: string[];
   disallowedTools?: string[];
+  allowDirectChat?: boolean;
+  knowledge?: string[];
   injectAgentsMd?: boolean;
   skills?: string[];
   permissionMode?: AgentPermissionMode;
@@ -103,6 +108,8 @@ export interface SubAgentConfig {
   modelSelection?: ModelSelection;
   tools?: string[];
   disallowedTools?: string[];
+  allowDirectChat?: boolean;
+  knowledge?: string[];
   injectAgentsMd?: boolean;
   skills?: string[];
   permissionMode?: AgentPermissionMode;

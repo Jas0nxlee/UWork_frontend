@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Braces, Plus } from "lucide-react";
-import { presetExpertForSession, type PresetExpertId } from "@zcode/shared";
+import { presetExpertForSession, type AgentSummary, type PresetExpertId } from "@zcode/shared";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
@@ -19,16 +19,18 @@ type Props = {
   workspaceIdentity?: string;
   workspaceRemoteSessionId?: string;
   expertId: PresetExpertId;
+  agent: AgentSummary;
 };
 export function PresetExpertNavigation({
   workspacePath,
   workspaceIdentity,
   workspaceRemoteSessionId,
   expertId,
+  agent,
   onSelectTask,
 }: Props) {
   const services = useWorkspaceServices(workspacePath, workspaceRemoteSessionId, workspaceIdentity);
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const activateTabByPath = useTabStore((s) => s.activateTabByPath);
   const { handleSelectTask } = useWorkspaceTaskNavigation({
     intl,
@@ -85,7 +87,8 @@ export function PresetExpertNavigation({
       let taskId = latest ? latest.taskId : undefined;
       if (!taskId) {
         const view = await services.modelSelectionService?.getView();
-        const model = resolveDraftInitialModelSelection(view ?? null, null).selection;
+        const model =
+          agent.modelSelection ?? resolveDraftInitialModelSelection(view ?? null, null).selection;
         if (!current()) return;
         const created = await services.zcodeAgentService.createSession({
           workspacePath,
@@ -122,10 +125,10 @@ export function PresetExpertNavigation({
           data-testid={`preset-expert-${expertId}`}
           onClick={() => void open(false)}
         >
-          {intl.formatMessage({ id: `expert.${expertId}` })}
+          {(locale === "en-US" ? agent.displayNameEn : agent.displayName) ?? agent.name}
         </Button>
         <p className="text-ui-sm text-foreground-subtle">
-          {intl.formatMessage({ id: `expert.${expertId}.description` })}
+          {(locale === "en-US" ? agent.descriptionEn : undefined) ?? agent.description}
         </p>
       </div>
       <Button

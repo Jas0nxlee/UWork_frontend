@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Users } from "lucide-react";
-import { PRESET_EXPERT_IDS } from "@zcode/shared";
+import { directChatKey } from "@zcode/shared";
+import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
+import { useSubagents } from "@/hooks/useSubagents.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
 import {
@@ -21,9 +23,29 @@ export function ExpertPicker(
 ) {
   const { intl } = useZCodeIntl();
   const [open, setOpen] = useState(false);
+  const services = useWorkspaceServices(
+    props.workspacePath,
+    props.workspaceRemoteSessionId,
+    props.workspaceIdentity,
+  );
+  const { agents, refresh, error } = useSubagents(
+    props.workspacePath,
+    "glm",
+    props.workspaceIdentity,
+    {
+      service: services.subagentsService,
+      remoteSessionId: props.workspaceRemoteSessionId,
+    },
+  );
   const title = intl.formatMessage({ id: "expert.choose" });
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) void refresh();
+      }}
+    >
       <DialogTrigger asChild>
         <Button
           variant="ghost"
@@ -35,21 +57,31 @@ export function ExpertPicker(
           {title}
         </Button>
       </DialogTrigger>
-      <DialogContent data-testid="expert-picker" aria-describedby={undefined}>
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto"
+        data-testid="expert-picker"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        {PRESET_EXPERT_IDS.map((expertId) => (
-          <PresetExpertNavigation
-            {...props}
-            key={expertId}
-            expertId={expertId}
-            onSelectTask={(path, id, identity, remoteSessionId) => {
-              setOpen(false);
-              props.onSelectTask(path, id, identity, remoteSessionId);
-            }}
-          />
-        ))}
+        {error && <p role="alert">{error}</p>}
+        {agents.map((agent) => {
+          const expertId = directChatKey(agent);
+          if (!expertId) return null;
+          return (
+            <PresetExpertNavigation
+              {...props}
+              key={expertId}
+              agent={agent}
+              expertId={expertId}
+              onSelectTask={(path, id, identity, remoteSessionId) => {
+                setOpen(false);
+                props.onSelectTask(path, id, identity, remoteSessionId);
+              }}
+            />
+          );
+        })}
       </DialogContent>
     </Dialog>
   );

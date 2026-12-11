@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { z } from "zod";
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createToolRegistry, type ToolEntry } from "@zcode/core";
 import type { SkillPort, SkillRoot } from "@zcode/contracts";
-import { publishedSubagents, publishedExpertProfile, type PresetExpertId } from "@zcode/shared";
+import {
+  publishedSubagents,
+  publishedExpertProfile,
+  type AgentProfile,
+  type PresetExpertId,
+} from "@zcode/shared";
 
 async function verifiedText(path: string, expected: string): Promise<string> {
   const text = (await readFile(path, "utf8")).replace(/\r\n/g, "\n");
@@ -25,7 +30,7 @@ export async function loadPresetExpert(
   disallowlist?: readonly string[],
 ) {
   if (!skillsRoot) throw new Error("Preset expert resources missing");
-  const profile = publishedSubagents[id];
+  const profile = publishedSubagents[id]!;
   const root = join(skillsRoot, "preset-resources", id);
   const adapter = createNodeSkillAdapter();
   const skills = await Promise.all(
@@ -65,6 +70,16 @@ export async function loadPresetExpert(
       lines: (await verifiedText(join(root, file), sha256)).split("\n"),
     })),
   );
+  const { search, entry } = knowledgeTool(documents);
+  const registry = createToolRegistry();
+  const tools = (publishedExpertProfile(id).tools ?? []).filter(
+    (name) => (!allowlist || allowlist.includes(name)) && !disallowlist?.includes(name),
+  );
+  if (tools.includes(toolName)) registry.register(entry);
+  return { role: profile.profile.systemPrompt, registry, skillPort, search, tools };
+}
+
+function knowledgeTool(documents: { file: string; lines: string[] }[]) {
   function search(input: unknown): string {
     const query = searchInput.parse(input).query.toLowerCase();
     const hits = documents.flatMap(({ file, lines }) =>
@@ -116,10 +131,24 @@ export async function loadPresetExpert(
       recordOutput: "summary",
     },
   };
-  const registry = createToolRegistry();
-  const tools = publishedExpertProfile(id).tools.filter(
-    (name) => (!allowlist || allowlist.includes(name)) && !disallowlist?.includes(name),
+  return { search, entry };
+}
+
+/** Custom Agent references are relative to its definition; never accept a path in a tool call. */
+export async function loadAgentKnowledge(profile: AgentProfile): Promise<ToolEntry | undefined> {
+  if (!profile.knowledge?.length) return;
+  if (!profile.path) throw new Error("Missing Agent definition path");
+  const base = await realpath(dirname(profile.path));
+  const documents = await Promise.all(
+    profile.knowledge.map(async (file) => {
+      if (isAbsolute(file) || file.split(/[\\/]/u).includes(".."))
+        throw new Error("Invalid Agent knowledge path");
+      const path = await realpath(join(base, file));
+      const rel = relative(base, path);
+      if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
+        throw new Error("Agent knowledge outside definition directory");
+      return { file, lines: (await readFile(path, "utf8")).split(/\r?\n/u) };
+    }),
   );
-  if (tools.includes(toolName)) registry.register(entry);
-  return { role: profile.systemPrompt, registry, skillPort, search, tools };
+  return knowledgeTool(documents).entry;
 }

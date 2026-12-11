@@ -5,6 +5,7 @@ import {
   PRESET_EXPERT_IDS,
   publishedExpertForAgent,
   publishedExpertProfile,
+  publishedSubagents,
   createAgentStateId,
   createPluginAgentStateId,
   parsePluginSubagentModelSelectionOverrides,
@@ -48,7 +49,7 @@ import {
 } from "@zcode/shared/node";
 import { createServiceLogger } from "#src/logger/serviceLogger.js";
 
-import { createSubagentRuntimeConfigCache } from "./subagentRuntimeConfig.js";
+import { createSubagentRuntimeConfigCache } from "./runtime-config/contract.js";
 
 const subagentLogger = createServiceLogger("subagents");
 
@@ -111,13 +112,18 @@ function createBuiltInAgents(
       const identity = { name: profile.name, scope: "built-in", source: "built-in" } as const;
       return {
         ...identity,
+        displayName: publishedSubagents[key]!.displayName,
+        displayNameEn: publishedSubagents[key]!.displayNameEn,
+        descriptionEn: publishedSubagents[key]!.descriptionEn,
         id: createAgentStateId(identity),
         path: `built-in:${profile.name}`,
         description: profile.description,
         systemPrompt: profile.systemPrompt,
-        skills: [...profile.skills],
-        tools: [...profile.tools],
-        injectAgentsMd: false,
+        allowDirectChat: profile.allowDirectChat,
+        knowledge: [...(profile.knowledge ?? [])],
+        skills: [...(profile.skills ?? [])],
+        tools: [...(profile.tools ?? [])],
+        injectAgentsMd: profile.injectAgentsMd,
         enabled: true,
         readOnly: true,
         color: profile.color,
@@ -620,7 +626,10 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
     });
   }
   const service = {
-    readRuntimeConfig: runtimeConfig.read,
+    async readRuntimeConfig(workspace: { workspacePath: string; workspaceIdentity?: string }) {
+      await writeQueue;
+      return runtimeConfig.read(workspace);
+    },
     disposeAll() {
       disposed = true;
       runtimeConfig.dispose();
@@ -643,6 +652,7 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       provider?: ZCodeProvider;
       mode?: SubagentsListMode;
     }): Promise<AgentsListResult> {
+      await writeQueue;
       const capability = resolveCapabilities(options);
       const mode = params.mode ?? "allRuntimeScopes";
       const diagnostics: AgentDiagnostic[] = [];
@@ -716,6 +726,14 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
         }
         state.disabledAgentIds = [...previous].sort();
         await writeAgentStateFile(state, storageOptions);
+        if (
+          params.agentId.startsWith("user:user:") &&
+          runtimeConfig.isDirectChatUser(params.agentId.slice("user:user:".length))
+        ) {
+          await runtimeConfig.publishDirectChatWrite(
+            new Map([[await resolveSubagentStateFile(storageOptions), "read"]]),
+          );
+        }
       };
 
       await mutate(runUpdate);
@@ -792,10 +810,13 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       const agent = parseSavedAgent(content, filePath, scope, params.workspacePath);
       // 先验证即将写入的 Markdown 可解析，避免 serializer 回归时把坏 profile 落盘。
       await writeFile(filePath, content, { encoding: "utf-8", flag: "wx" });
+      if (agent.allowDirectChat)
+        await runtimeConfig.publishDirectChatWrite(new Map([[filePath, "read"]]));
       return { agent };
     },
 
     async updateAgent(params: AgentUpdateParams): Promise<{ agent: AgentSummary }> {
+      if (params.agentId.startsWith("built-in:")) throw new Error("Built-in Agents are read-only");
       validateUserAgentConfig(params.config);
       assertNotBuiltInName(params.config.name);
 
@@ -814,6 +835,8 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       const content = serializeSubagentMarkdown(normalizeConfig(params.config));
       const agent = parseSavedAgent(content, filePath, scope, params.workspacePath);
       // 更新时同样先 parse 再覆盖旧文件，避免失败保存破坏已有用户 agent。
+      const publishDirect =
+        agent.allowDirectChat || runtimeConfig.isDirectChatFile(params.oldFilePath ?? filePath);
       await writeFile(filePath, content, "utf-8");
       // enabled 状态按 agent id 存储；重命名会生成新 id，必须迁移旧禁用记录，
       // 否则用户禁用的 agent 改名后会被 runtime 当成新启用 profile 重新加载。
@@ -821,10 +844,20 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       if (params.oldFilePath && params.oldFilePath !== filePath) {
         await rm(params.oldFilePath, { force: true });
       }
+      if (publishDirect) {
+        const changes = new Map<string, "read" | "remove">([[filePath, "read"]]);
+        if (params.oldFilePath && params.oldFilePath !== filePath) {
+          changes.set(params.oldFilePath, "remove");
+          changes.set(await resolveSubagentStateFile(storageOptions), "read");
+        }
+        await runtimeConfig.publishDirectChatWrite(changes);
+      }
       return { agent };
     },
 
     async deleteAgent(params: AgentDeleteParams): Promise<void> {
+      if (params.agentId.startsWith("built-in:")) throw new Error("Built-in Agents are read-only");
+      const publishDirect = runtimeConfig.isDirectChatFile(params.filePath);
       await rm(params.filePath, { force: true });
 
       const state = await readAgentStateFile(storageOptions);
@@ -832,6 +865,13 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       disabledSet.delete(params.agentId);
       state.disabledAgentIds = [...disabledSet].sort();
       await writeAgentStateFile(state, storageOptions);
+      if (publishDirect)
+        await runtimeConfig.publishDirectChatWrite(
+          new Map([
+            [params.filePath, "remove"],
+            [await resolveSubagentStateFile(storageOptions), "read"],
+          ]),
+        );
     },
   };
   return {

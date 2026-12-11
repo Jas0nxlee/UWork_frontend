@@ -1,5 +1,3 @@
-import { publishedExpertForAgent } from "@zcode/shared";
-import { PresetExpertNavigation } from "@/project-sidebar/PresetExpertNavigation.js";
 import { useConfigWorkspaceTargets } from "@/workspace-config-catalog/index.js";
 import { SettingsUserScopeProvider } from "@/settings/SettingsMachine.js";
 /* eslint-disable max-lines -- 子智能体管理页集中维护作用域列表、表单和启用状态，避免状态分散 */
@@ -129,8 +127,6 @@ export interface SubagentFormInitialState {
 }
 
 interface SubagentsSectionProps {
-  allowExpertChat?: boolean;
-  workspaceRemoteSessionId?: string;
   onManageModels?: () => void;
   workspacePath?: string | null;
   workspaceIdentity?: string;
@@ -337,6 +333,7 @@ export function createSubagentFormInitialState(
 function createSubagentFormInitialStateKey(initial?: AgentSummary): string {
   return JSON.stringify({
     id: initial?.id ?? null,
+    allowDirectChat: initial?.allowDirectChat === true,
     ...createSubagentFormInitialState(initial),
   });
 }
@@ -492,7 +489,7 @@ function AgentListRow({
   onEdit: (agent: AgentSummary) => void;
   onToggle: (agent: AgentSummary, enabled: boolean) => void;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const editable = isEditableUserAgent(agent);
   const showEnabledToggle = supportsEnabledToggle(agent);
   const rowEditable = editable && !isOperating;
@@ -512,9 +509,10 @@ function AgentListRow({
     ? intl.formatMessage({ id: "settings.subagents.tools.all" })
     : intl.formatMessage({ id: "settings.subagents.toolsCount" }, { count: String(toolCount) });
   const displayName =
-    agent.source === "plugin" && agent.name.includes(":")
+    (locale === "en-US" ? agent.displayNameEn : agent.displayName) ??
+    (agent.source === "plugin" && agent.name.includes(":")
       ? agent.name.slice(agent.name.indexOf(":") + 1)
-      : agent.name;
+      : agent.name);
 
   return (
     <div
@@ -877,6 +875,7 @@ function SubagentForm({
   const [color, setColor] = useState<AgentColor>(initialFormState.color);
   const [model, setModel] = useState(initialFormState.model);
   const [thoughtLevel, setThoughtLevel] = useState(initialFormState.thoughtLevel);
+  const [allowDirectChat, setAllowDirectChat] = useState(initial?.allowDirectChat === true);
   const [injectAgentsMd, setInjectAgentsMd] = useState(initialFormState.injectAgentsMd);
   const [inheritAllTools, setInheritAllTools] = useState(initialFormState.inheritAllTools);
   const [selectedTools, setSelectedTools] = useState<string[]>(initialFormState.selectedTools);
@@ -965,6 +964,7 @@ function SubagentForm({
     setColor(nextInitialState.color);
     setModel(nextInitialState.model);
     setThoughtLevel(nextInitialState.thoughtLevel);
+    setAllowDirectChat(initial?.allowDirectChat === true);
     setInjectAgentsMd(nextInitialState.injectAgentsMd);
     setInheritAllTools(nextInitialState.inheritAllTools);
     setSelectedTools(nextInitialState.selectedTools);
@@ -1070,6 +1070,8 @@ function SubagentForm({
         ? undefined
         : mergeTools(selectedTools, initialFormState.preservedTools),
       disallowedTools: initial?.disallowedTools,
+      allowDirectChat,
+      knowledge: initial?.knowledge,
       skills: initial?.skills,
       permissionMode: initial?.permissionMode,
       ...(initial?.maxTurns ? { maxTurns: initial.maxTurns } : {}),
@@ -1270,6 +1272,15 @@ function SubagentForm({
         {promptError ? <p className="text-ui-base text-destructive">{promptError}</p> : null}
       </div>
 
+      <label className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5">
+        {intl.formatMessage({ id: "settings.subagents.form.allowDirectChat" })}
+        <Switch
+          checked={allowDirectChat}
+          onCheckedChange={setAllowDirectChat}
+          data-testid="subagent-allow-direct-chat"
+          aria-label={intl.formatMessage({ id: "settings.subagents.form.allowDirectChat" })}
+        />
+      </label>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5">
         <p className="min-w-0 text-ui-base font-medium text-foreground">
           {intl.formatMessage({
@@ -1316,8 +1327,6 @@ function SubagentForm({
 }
 
 export function SubagentsSection({
-  allowExpertChat,
-  workspaceRemoteSessionId,
   onManageModels,
   workspacePath,
   workspaceIdentity,
@@ -1717,10 +1726,6 @@ export function SubagentsSection({
   }, [activeScope, agents, query, targetWorkspacePath]);
 
   const groupedAgents = useMemo(() => groupAgentsByScope(filteredAgents), [filteredAgents]);
-  const expertAgents = groupedAgents.builtIn.filter((agent) => publishedExpertForAgent(agent.name));
-  const otherBuiltIns = groupedAgents.builtIn.filter(
-    (agent) => !publishedExpertForAgent(agent.name),
-  );
   const pluginGroups = useMemo(
     () => groupPluginAgentsById(groupedAgents.plugin),
     [groupedAgents.plugin],
@@ -1894,29 +1899,6 @@ export function SubagentsSection({
         <PluginSearchEmptyState label={intl.formatMessage({ id: "settings.subagents.empty" })} />
       ) : (
         <div className="space-y-6">
-          {expertAgents.length > 0 && (
-            <section className="space-y-4">
-              <SettingsResourceGroupHeader
-                count={expertAgents.length}
-                title={intl.formatMessage({ id: "expert.heading" })}
-              />
-              {allowExpertChat && workspacePath ? (
-                <div className="overflow-hidden rounded-xl bg-surface">
-                  {expertAgents.map((agent) => (
-                    <PresetExpertNavigation
-                      key={agent.id}
-                      expertId={publishedExpertForAgent(agent.name)!}
-                      workspacePath={workspacePath}
-                      workspaceIdentity={workspaceIdentity}
-                      workspaceRemoteSessionId={workspaceRemoteSessionId}
-                    />
-                  ))}
-                </div>
-              ) : (
-                renderAgentList(expertAgents)
-              )}
-            </section>
-          )}
           <section
             className={query.trim() && groupedAgents.user.length === 0 ? "hidden" : "space-y-4"}
           >
@@ -1972,15 +1954,15 @@ export function SubagentsSection({
               {renderAgentList(items)}
             </section>
           ))}
-          {otherBuiltIns.length > 0 ? (
+          {groupedAgents.builtIn.length > 0 ? (
             <section className="space-y-4">
               <SettingsResourceGroupHeader
-                count={otherBuiltIns.length}
+                count={groupedAgents.builtIn.length}
                 title={intl.formatMessage({
                   id: "settings.subagents.group.builtIn",
                 })}
               />
-              {renderAgentList(otherBuiltIns)}
+              {renderAgentList(groupedAgents.builtIn)}
             </section>
           ) : null}
         </div>

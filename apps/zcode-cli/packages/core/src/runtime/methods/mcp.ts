@@ -124,7 +124,7 @@ export async function initializeMcp(
   this: AgentRuntimeInternal,
   traceContext: TraceContext,
 ): Promise<void> {
-  if (this.mcpToolsRegistered) return;
+  if (this.directAgentOwnsToolRegistry || this.mcpToolsRegistered) return;
 
   const startup = this.startMcpStartup(traceContext);
   const mcpPort = this.mcpPort;
@@ -205,7 +205,7 @@ export async function refreshMcpToolsIfChanged(
   traceContext: TraceContext,
 ): Promise<void> {
   const mcpPort = this.mcpPort;
-  if (!mcpPort || !this.mcpToolsRegistered) return;
+  if (this.directAgentOwnsToolRegistry || !mcpPort || !this.mcpToolsRegistered) return;
   const revision = mcpPort.toolListRevision?.();
   if (revision === undefined || revision === this.mcpToolListRevision) return;
   let descriptors: McpToolDescriptor[];

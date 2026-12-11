@@ -341,6 +341,11 @@ export interface AgentRuntimeDeps {
   getAgentDefinitions?: GetAgentDefinitions;
   /** 新父上下文读取一次；子执行不得继承此加载器。 */
   loadAgentDefinitions?: LoadAgentDefinitions;
+  loadAgentKnowledge?: (profile: AgentProfile) => Promise<ToolRegistry>;
+  loadDirectAgent?: (input: Parameters<LoadAgentDefinitions>[0]) => Promise<{
+    profile: AgentProfile;
+    knowledge?: import("../tool/types.js").ToolEntry;
+  }>;
   agentTelemetry?: AgentExecutionTelemetryPort;
   agentTelemetryCausation?: AgentTelemetryCausation;
   agentTelemetryCausationMode?: "child" | "linked_root";

@@ -1,4 +1,8 @@
-import { PRESET_EXPERT_IDS, type PresetExpertId } from "../published-subagents/contract.js";
+import {
+  isDirectAgentKey,
+  PRESET_EXPERT_IDS,
+  type PresetExpertId,
+} from "../published-subagents/contract.js";
 import { requestVerificationReasons } from "../request-security-edition/verification-policy.js";
 import { zcodeProtocolTraceSchema } from "./trace.js";
 export * from "../app-control/contract.js";
@@ -2031,8 +2035,15 @@ export const zcodeDynamicWorkflowModeSchema = z.enum(DYNAMIC_WORKFLOW_MODES);
 
 /** Published main-session profiles. The reserved ID travels through existing history and resume paths. */
 export { PRESET_EXPERT_IDS, type PresetExpertId };
-const presetExpertIdSchema = z.enum(PRESET_EXPERT_IDS);
+const presetExpertIdSchema = z
+  .string()
+  .min(1)
+  .refine(isDirectAgentKey, "Unknown direct-chat Agent");
 const expertSessionPrefix = "session_preset.";
+
+export function isDirectAgentSession(sessionId: string): boolean {
+  return sessionId.startsWith(expertSessionPrefix);
+}
 
 export function isTopicOfPresetExpert(sessionId: string, expert: PresetExpertId): boolean {
   return sessionId.startsWith(`${expertSessionPrefix}${expert}.`);

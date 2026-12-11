@@ -90,6 +90,7 @@ import type {
   RuntimeBackgroundStopResult,
 } from "./methods/background.js";
 import { initializeRuntimeTooling } from "./helpers/runtime-tools.js";
+import { prepareDirectAgent } from "./methods/direct-agent.js";
 import {
   resolveInitialDynamicWorkflowToolsActivated,
   type DynamicWorkflowActivationSource,
@@ -204,6 +205,7 @@ export class AgentRuntime {
   private residencyBlockingWorkCount = 0;
   private mcpInitialized = false;
   private mcpToolsRegistered = false;
+  readonly directAgentOwnsToolRegistry: boolean;
   private registeredMcpToolNames?: string[];
   private mcpToolsSignature?: string;
   private mcpToolListRevision?: number;
@@ -276,6 +278,8 @@ export class AgentRuntime {
       ...config,
       modelContextBudgetStrategy: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY,
     };
+    this.directAgentOwnsToolRegistry = Boolean(deps.loadDirectAgent);
+    if (this.directAgentOwnsToolRegistry) this.config.toolAllowlist = [];
     Object.assign(this.config, resolveExecutionState(config));
     const definitions = createTurnAgentDefinitions(
       deps.getAgentDefinitions ??
@@ -288,7 +292,10 @@ export class AgentRuntime {
     // 避免子 Agent 有持久记忆提示却没有 Write/Edit，也不回写原始配置。
     this.getAgentDefinitions = () =>
       projectPersistentAgentMemoryTools(definitions.get(), this.config.memory);
-    this.prepareAgentDefinitions = definitions.prepare;
+    const loadDirect = deps.loadDirectAgent;
+    this.prepareAgentDefinitions = loadDirect
+      ? (input) => prepareDirectAgent(runtime, config, deps, loadDirect, input)
+      : definitions.prepare;
     this.agentTelemetry = new RuntimeTelemetryFacade({
       agentName: config.agentName,
       causation: deps.agentTelemetryCausation,
@@ -338,7 +345,7 @@ export class AgentRuntime {
     this.runtimeCommandQueue = createRuntimeCommandQueue();
     this.workingDirectory = config.workingDirectory ?? ".";
     this.contextSourcePort = deps.contextSourcePort;
-    this.skillPort = deps.skillPort;
+    this.skillPort = deps.loadDirectAgent ? undefined : deps.skillPort;
     this.mcpPort = deps.mcpPort;
     this.runtimeTaskRegistry = deps.runtimeTaskRegistry ?? new InMemoryRuntimeTaskRegistry();
     this.runtimeTaskRegistry.setActiveBranchGeneration?.(this.branchGeneration);

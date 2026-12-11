@@ -86,7 +86,8 @@ const enUS: Record<string, string> = {
   "project.unresolved": "Select a project",
   "project.removeEntry": "Remove from this device",
   "project.attachConversation": "Attach conversation",
-  "project.attachConversationWithFolder": "Attach this conversation to “{projectName}” and add its folder to that project.",
+  "project.attachConversationWithFolder":
+    "Attach this conversation to “{projectName}” and add its folder to that project.",
   "project.confirmAttachment": "Attach",
   "project.addFolder": "Add folder to project",
   "project.projects": "Projects",
@@ -7764,23 +7765,12 @@ const enUS: Record<string, string> = {
   "taskList.workflowRun.moreStations": "+{count}",
   "taskList.workflowRun.liveCount": "{count} workflows running",
   "taskGroup.cronGroupName": "Scheduled tasks",
+  "settings.subagents.form.allowDirectChat": "Allow direct chat",
   "expert.choose": "Choose an expert",
   "expert.createProject": "New project",
   "expert.attachProject": "Attach to project",
   "expert.noProjects": "No projects available on this device",
   "expert.heading": "Preset experts",
-  "expert.hardware": "Hardware expert",
-  "expert.hardware.description":
-    "Reviews board power, connector pinouts and electrical interface compatibility.",
-  "expert.logic": "Digital logic expert",
-  "expert.logic.description":
-    "Reviews FPGA and RTL timing, handshakes, state machines and simulation checks.",
-  "expert.mechanical": "Mechanical design expert",
-  "expert.mechanical.description":
-    "Reviews mechanical assemblies, tolerance stacks, fit and inspection methods.",
-  "expert.software.description":
-    "Discuss software design, troubleshooting and verification here, or ask your assistant to delegate a review.",
-  "expert.software": "Software expert",
   "expert.newTopic": "New expert topic",
   "expert.unsupported": "The connected runtime does not support preset experts.",
   "workspace.openScheduledSettings": "Automations",

@@ -11,6 +11,8 @@ session 初始化和每个普通父 turn 开始时分别通过 `subagents/readRu
 重试、compact、Guide 和 running child 不刷新。terminal resume 保留身份历史，查本轮原
 agentType；缺 profile/历史明确失败，不新建空 session、不替代默认 profile。
 
+直接对话的 Agent 从设置保存后可立即打开。本 Host 将这些已写入的文件交给同一 scope 加载并等待发布；其他 Host 和外部编辑仍由 watcher 消费。
+
 IDE 内存编辑不触发更新；Settings、自动保存、外部写盘经同一原生 watcher 更新。
 “发布”仅表示替换内存 snapshot：后台读取期间继续返回旧完整 snapshot；完成后新父轮
 消费新 snapshot。不同 Host 独立观察磁盘，无广播、CLI 推送或全 Host 确认屏障。
@@ -124,7 +126,7 @@ pluginAgentModelSelectionOverrides }` 和 `{ kind: "built-in-fallback" }`，不�
 读取时重试。用户/state 故障影响所有依赖 workspace，项目故障只影响该项目。
 RPC 断连/取消/未准备/销毁仍抛错：输入保留，父轮不发模型请求；不能转为内置回退。
 
-Settings 保存只做现有串行持久化，删除 changedPaths、专用事件和广播绑定，不等待 watcher。
+普通子 Agent 的 Settings 保存只做现有串行持久化，删除 changedPaths、专用事件和广播绑定，不等待 watcher。
 多文件保存不是事务；部分落盘失败仍按磁盘事实生效，不承诺失败保存绝不生效。
 插件模板不热更新，已有覆盖和规范名/别名规则保留；不重建插件/MCP。手机共享原 Host，
 不改变 desktop continuous / mobile replayable 边界。

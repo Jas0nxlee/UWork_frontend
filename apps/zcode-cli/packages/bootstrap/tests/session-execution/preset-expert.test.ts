@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, mkdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import {
   inheritPresetExpertSessionId,
   presetExpertForSession,
 } from "@zcode/shared";
-import { loadPresetExpert } from "../../src/session-execution/index.js";
+import { loadAgentKnowledge, loadPresetExpert } from "../../src/session-execution/index.js";
 
 const root = fileURLToPath(new URL("../../../bundled-skills/skills", import.meta.url));
 const id = createPresetExpertSessionId("software", "123");
@@ -263,3 +263,101 @@ it("delegates to the published profile, runs both bound tools and returns the re
     await rm(dir, { recursive: true, force: true });
   }
 }, 30000);
+
+it("applies current custom Agent settings before each model request and preserves disabled history", async () => {
+  const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
+  const dir = await mkdtemp(resolve(tmpdir(), "direct-agent-"));
+  const agent = {
+    name: "demo",
+    source: "user" as const,
+    allowDirectChat: true,
+    systemPrompt: "FIRST_ROLE",
+    description: "demo",
+    tools: ["Read"],
+  };
+  const profiles: import("@zcode/shared").AgentProfile[] = [agent];
+  const requests: import("@zcode/contracts").ModelRequest[] = [];
+  const start = (resume: boolean) =>
+    createRegistryBackedTestApp({
+      sessionId: createPresetExpertSessionId(
+        "user~demo",
+        "history",
+      ) as import("@zcode/contracts").SessionId,
+      resume,
+      skipUserConfig: true,
+      env: { ZCODE_STORAGE_DIR: dir },
+      readSubagentRuntimeConfig: async () => ({
+        kind: "ready",
+        profiles,
+        builtInModelSelectionOverrides: {},
+        pluginAgentModelSelectionOverrides: {},
+      }),
+      runtimeConfig: {
+        workingDirectory: dir,
+        modelSelection: {
+          providerId: "zai",
+          modelId: "glm-4.6",
+          options: { reasoningLevel: "low" },
+        },
+      },
+      modelExecutor: {
+        async generateText(request) {
+          requests.push(request);
+          return { text: "answer", finishReason: "stop", usage: {} };
+        },
+      },
+    });
+  let app = await start(false);
+  try {
+    await app.submitPrompt("first");
+    expect(JSON.stringify(requests.at(-1)?.messages.filter((m) => m.role === "system"))).toContain(
+      "FIRST_ROLE",
+    );
+    expect(requests.at(-1)?.tools?.map((t) => t.name)).toEqual(["Read"]);
+    agent.systemPrompt = "UPDATED_ROLE";
+    agent.tools = ["Glob"];
+    await app.submitPrompt("second");
+    expect(JSON.stringify(requests.at(-1)?.messages.filter((m) => m.role === "system"))).toContain(
+      "UPDATED_ROLE",
+    );
+    expect(requests.at(-1)?.tools?.map((t) => t.name)).toEqual(["Glob"]);
+    profiles.push({ ...agent, source: "project", systemPrompt: "ANOTHER_SCOPE" });
+    const previousCount = requests.length;
+    await app.submitPrompt("shadowed").catch(() => undefined);
+    expect(requests).toHaveLength(previousCount);
+    profiles.pop();
+    agent.allowDirectChat = false;
+    const count = requests.length;
+    await app.submitPrompt("disabled").catch(() => undefined);
+    expect(requests).toHaveLength(count);
+    await app.close();
+    app = await start(true);
+    await app.resume();
+    expect(JSON.stringify(await app.loadSessionTranscript())).toContain("answer");
+    await app.submitPrompt("still disabled").catch(() => undefined);
+    expect(requests).toHaveLength(count);
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+it("rejects missing and out-of-scope custom knowledge, including symlink targets", async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), "agent-references-"));
+  try {
+    const folder = resolve(dir, "agents");
+    await mkdir(folder);
+    await writeFile(resolve(dir, "private.md"), "outside");
+    const agent = { name: "demo", source: "user" as const, description: "demo", systemPrompt: "review", path: resolve(folder, "demo.md") };
+    for (const file of ["../private.md", resolve(dir, "private.md"), "missing.md"]) {
+      await expect(loadAgentKnowledge({ ...agent, knowledge: [file] })).rejects.toThrow();
+    }
+    if (process.platform !== "win32") {
+      await symlink(resolve(dir, "private.md"), resolve(folder, "linked.md"));
+      await expect(loadAgentKnowledge({ ...agent, knowledge: ["linked.md"] })).rejects.toThrow("outside");
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
