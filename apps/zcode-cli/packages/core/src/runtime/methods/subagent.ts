@@ -5,6 +5,7 @@ import {
   parseModelSelectionValue,
 } from "@zcode/contracts";
 import type { SubagentRunOptions } from "@zcode/contracts";
+import { publishedExpertForAgent } from "@zcode/shared";
 import { inheritPermissionMode } from "@zcode/contracts";
 import {
   defaultScheduler,
@@ -117,6 +118,15 @@ export function createDefaultSubagentPort(
       }
       try {
         request.reportActivity?.();
+        const expertId = publishedExpertForAgent(request.agentType);
+        const expert = expertId
+          ? await deps.loadPresetExpert?.(
+              expertId,
+              this.config.toolAllowlist,
+              this.config.toolDisallowlist,
+            )
+          : undefined;
+        if (expertId && !expert) throw new Error("Preset expert resources unavailable");
         const builtInExplore = isBuiltInExploreAgentProfile(request.profile);
         const agentsMdInstructions =
           request.profile.injectAgentsMd !== false
@@ -180,7 +190,12 @@ export function createDefaultSubagentPort(
           [],
           this.config.pluginReferenceCatalog,
         );
-        await validateSubagentComputerUseConfiguration(request, preflightCuaPolicy, this.skillPort);
+        if (!expert)
+          await validateSubagentComputerUseConfiguration(
+            request,
+            preflightCuaPolicy,
+            this.skillPort,
+          );
         const childMcpAccess = await resolveSubagentMcpAccess.call(
           this,
           request,
@@ -202,12 +217,11 @@ export function createDefaultSubagentPort(
           childMcpAccess.parentSnapshot?.tools ?? childMcpAccess.snapshot?.tools ?? [],
           this.config.pluginReferenceCatalog,
         );
-        await validateSubagentComputerUseConfiguration(request, childCuaPolicy, this.skillPort);
-        const childSkillPort = resolveSubagentSkillPort(
-          this.skillPort,
-          request.profile.skills,
-          childCuaPolicy,
-        );
+        if (!expert)
+          await validateSubagentComputerUseConfiguration(request, childCuaPolicy, this.skillPort);
+        const childSkillPort =
+          expert?.skillPort ??
+          resolveSubagentSkillPort(this.skillPort, request.profile.skills, childCuaPolicy);
         const baseChildModelFactory = modelOverride
           ? createSubagentOverrideModelFactory(modelOverride, this.modelFactory)
           : inheritedModel
@@ -297,7 +311,7 @@ export function createDefaultSubagentPort(
             // child 只复用父 runtime 已解析的 instructions snapshot；Project Context 仍不继承。
             currentDate: this.contextSourceSnapshot?.currentDate ?? this.config.currentDate,
             subagentContext: {
-              agentPrompt: agentPrompt ?? "",
+              agentPrompt: expert?.role ?? agentPrompt ?? "",
               ...(agentsMdInstructions ? { userInstructions: agentsMdInstructions } : {}),
             },
             agentName: `zcode-${request.agentType}`,
@@ -318,7 +332,7 @@ export function createDefaultSubagentPort(
             // 修复原因：默认 subagent 已从 Explore 调整为 general-purpose。
             // toolset 不能再依赖 DEFAULT_SUBAGENT_TYPE，否则默认通用 agent 会被误降级为只读搜索工具面。
             toolset: builtInExplore ? "explore" : "main",
-            toolAllowlist: childToolAllowlist,
+            toolAllowlist: expert?.tools ?? childToolAllowlist,
             toolDisallowlist: this.config.toolDisallowlist,
             embeddedSearchBackend: this.config.embeddedSearchBackend,
             nativeSearchEnhancementsEnabled: this.config.nativeSearchEnhancementsEnabled,
@@ -329,6 +343,7 @@ export function createDefaultSubagentPort(
             mcp: childMcpAccess.config,
           },
           {
+            ...(expert ? { toolRegistry: expert.registry } : {}),
             agentTelemetry: this.agentTelemetry.port,
             agentTelemetryCausation: this.agentTelemetry.captureCausation(),
             // 前台 child 的生命周期被父 Agent Tool await，使用真实父子 Span；后台 child

@@ -2199,6 +2199,8 @@ export function SettingsPage({
                             />
                           ) : activeSection === "subagents" ? (
                             <SubagentsSection
+                              allowExpertChat={isDesktop && !isWebRemoteControl}
+                              workspaceRemoteSessionId={activeWorkspaceTab?.remoteSessionId}
                               onManageModels={handleOpenModelProviderSettings}
                               workspacePath={activeWorkspacePath}
                               workspaceIdentity={activeWorkspaceIdentity}

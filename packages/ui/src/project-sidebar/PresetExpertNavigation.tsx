@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Braces, Plus } from "lucide-react";
-import { PRESET_EXPERT_IDS, presetExpertForSession, type PresetExpertId } from "@zcode/shared";
+import { presetExpertForSession, type PresetExpertId } from "@zcode/shared";
 import { useWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { Button } from "@/components/ui/button.js";
@@ -8,20 +8,30 @@ import { toast } from "@/components/ui/toast.js";
 import { useZCodeSessionStore } from "@/store/zcodeSessionStore.js";
 import { resolveDraftInitialModelSelection } from "@/lib/composerRecent.js";
 import { latestExpertTopic } from "./expert-topics.js";
-import type { ProjectSidebarProps } from "./contract.js";
+import { useWorkspaceTaskNavigation } from "@/app-shell/useWorkspaceTaskNavigation.js";
+import { useTabStore } from "@/store/TabStoreProvider.js";
 
-type Props = Pick<
-  ProjectSidebarProps,
-  "workspacePath" | "workspaceIdentity" | "workspaceRemoteSessionId" | "onSelectTask"
->;
+type Props = {
+  workspacePath: string;
+  workspaceIdentity?: string;
+  workspaceRemoteSessionId?: string;
+  expertId: PresetExpertId;
+};
 export function PresetExpertNavigation({
   workspacePath,
   workspaceIdentity,
   workspaceRemoteSessionId,
-  onSelectTask,
+  expertId,
 }: Props) {
   const services = useWorkspaceServices(workspacePath, workspaceRemoteSessionId, workspaceIdentity);
   const { intl } = useZCodeIntl();
+  const activateTabByPath = useTabStore((s) => s.activateTabByPath);
+  const { handleSelectTask } = useWorkspaceTaskNavigation({
+    intl,
+    workspaceAbsPath: workspacePath,
+    workspaceIdentity,
+    activateTabByPath,
+  });
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
@@ -31,7 +41,7 @@ export function PresetExpertNavigation({
     },
     [workspacePath, workspaceIdentity, workspaceRemoteSessionId],
   );
-  const open = async (expertId: PresetExpertId, newTopic: boolean) => {
+  const open = async (newTopic: boolean) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -81,8 +91,7 @@ export function PresetExpertNavigation({
       }
       if (presetExpertForSession(taskId) !== expertId)
         throw new Error(intl.formatMessage({ id: "expert.unsupported" }));
-      if (current())
-        onSelectTask(workspacePath, taskId, workspaceIdentity, workspaceRemoteSessionId);
+      if (current()) handleSelectTask(workspacePath, taskId, workspaceIdentity);
     } catch (error) {
       if (current()) toast(error instanceof Error ? error.message : String(error));
     } finally {
@@ -91,35 +100,32 @@ export function PresetExpertNavigation({
     }
   };
   return (
-    <div className="flex flex-col px-2" aria-label={intl.formatMessage({ id: "expert.heading" })}>
-      <span className="px-3 text-ui-caption text-muted-foreground">
-        {intl.formatMessage({ id: "expert.heading" })}
-      </span>
-      {PRESET_EXPERT_IDS.map((id) => (
-        <div key={id} className="flex items-center">
-          <Button
-            variant="ghost"
-            className="flex-1 justify-start gap-2"
-            disabled={busy}
-            data-testid={`preset-expert-${id}`}
-            onClick={() => void open(id, false)}
-          >
-            <Braces className="size-4" />
-            {intl.formatMessage({ id: `expert.${id}` })}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={busy}
-            title={intl.formatMessage({ id: "expert.newTopic" })}
-            aria-label={intl.formatMessage({ id: "expert.newTopic" })}
-            data-testid={`preset-expert-new-${id}`}
-            onClick={() => void open(id, true)}
-          >
-            <Plus className="size-4" />
-          </Button>
-        </div>
-      ))}
+    <div className="flex items-center gap-3 px-4 py-3">
+      <Braces className="size-5 shrink-0 text-foreground-subtle" />
+      <div className="min-w-0 flex-1">
+        <Button
+          variant="ghost"
+          className="h-auto px-0 py-1 font-medium"
+          disabled={busy}
+          data-testid={`preset-expert-${expertId}`}
+          onClick={() => void open(false)}
+        >
+          {intl.formatMessage({ id: `expert.${expertId}` })}
+        </Button>
+        <p className="text-ui-sm text-foreground-subtle">
+          {intl.formatMessage({ id: `expert.${expertId}.description` })}
+        </p>
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        data-testid={`preset-expert-new-${expertId}`}
+        onClick={() => void open(true)}
+      >
+        <Plus className="size-4" />
+        {intl.formatMessage({ id: "expert.newTopic" })}
+      </Button>
     </div>
   );
 }

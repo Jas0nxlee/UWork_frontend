@@ -5,31 +5,7 @@ import { z } from "zod";
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createToolRegistry, type ToolEntry } from "@zcode/core";
 import type { SkillPort, SkillRoot } from "@zcode/contracts";
-import type { PresetExpertId } from "@zcode/shared";
-
-interface DistributedExpert {
-  role: string;
-  skills: { name: string; sha256: string }[];
-  documents: { file: string; sha256: string }[];
-}
-
-const profiles: Record<PresetExpertId, DistributedExpert> = {
-  software: {
-    role: "你是软件专家，负责与用户持续讨论软件设计、定位故障和制定验收方案。区分已验证的事实和推断，说明验证步骤。用 SearchExpertKnowledge 检索随包参考资料，引用文档名和行号。在判断验证证据是否充分时调用 verification-before-completion 技能。",
-    skills: [
-      {
-        name: "verification-before-completion",
-        sha256: "ea52d15aabaf72bc6b558efe2c126f161b53961090ddcd712000273bfe8c7b6c",
-      },
-    ],
-    documents: [
-      {
-        file: "pre-push-hook.md",
-        sha256: "e5f289b103a3b42f9fc7c332ca4a95d5451ab6976cc01e7bbff469dd30065e33",
-      },
-    ],
-  },
-};
+import { publishedSubagents, publishedExpertProfile, type PresetExpertId } from "@zcode/shared";
 
 async function verifiedText(path: string, expected: string): Promise<string> {
   const text = (await readFile(path, "utf8")).replace(/\r\n/g, "\n");
@@ -42,9 +18,14 @@ async function verifiedText(path: string, expected: string): Promise<string> {
 const searchInput = z.object({ query: z.string().trim().min(1).max(256) }).strict();
 const toolName = "SearchExpertKnowledge";
 
-export async function loadPresetExpert(id: PresetExpertId, skillsRoot?: string) {
+export async function loadPresetExpert(
+  id: PresetExpertId,
+  skillsRoot?: string,
+  allowlist?: readonly string[],
+  disallowlist?: readonly string[],
+) {
   if (!skillsRoot) throw new Error("Preset expert resources missing");
-  const profile = profiles[id];
+  const profile = publishedSubagents[id];
   const root = join(skillsRoot, "preset-resources", id);
   const adapter = createNodeSkillAdapter();
   const skills = await Promise.all(
@@ -136,6 +117,9 @@ export async function loadPresetExpert(id: PresetExpertId, skillsRoot?: string) 
     },
   };
   const registry = createToolRegistry();
-  registry.register(entry);
-  return { role: profile.role, registry, skillPort, search, tools: ["Skill", toolName] };
+  const tools = publishedExpertProfile(id).tools.filter(
+    (name) => (!allowlist || allowlist.includes(name)) && !disallowlist?.includes(name),
+  );
+  if (tools.includes(toolName)) registry.register(entry);
+  return { role: profile.systemPrompt, registry, skillPort, search, tools };
 }

@@ -1,3 +1,4 @@
+import { PRESET_EXPERT_IDS, type PresetExpertId } from "../published-subagents/contract.js";
 import { requestVerificationReasons } from "../request-security-edition/verification-policy.js";
 import { zcodeProtocolTraceSchema } from "./trace.js";
 export * from "../app-control/contract.js";
@@ -2029,8 +2030,7 @@ export type ZCodeSessionSubagentsResult = z.infer<typeof zcodeSessionSubagentsRe
 export const zcodeDynamicWorkflowModeSchema = z.enum(DYNAMIC_WORKFLOW_MODES);
 
 /** Published main-session profiles. The reserved ID travels through existing history and resume paths. */
-export const PRESET_EXPERT_IDS = ["software"] as const;
-export type PresetExpertId = (typeof PRESET_EXPERT_IDS)[number];
+export { PRESET_EXPERT_IDS, type PresetExpertId };
 const presetExpertIdSchema = z.enum(PRESET_EXPERT_IDS);
 const expertSessionPrefix = "session_preset.";
 

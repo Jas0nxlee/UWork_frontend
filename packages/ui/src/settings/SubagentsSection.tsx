@@ -1,3 +1,5 @@
+import { publishedExpertForAgent } from "@zcode/shared";
+import { PresetExpertNavigation } from "@/project-sidebar/PresetExpertNavigation.js";
 import { useConfigWorkspaceTargets } from "@/workspace-config-catalog/index.js";
 import { SettingsUserScopeProvider } from "@/settings/SettingsMachine.js";
 /* eslint-disable max-lines -- 子智能体管理页集中维护作用域列表、表单和启用状态，避免状态分散 */
@@ -127,6 +129,8 @@ export interface SubagentFormInitialState {
 }
 
 interface SubagentsSectionProps {
+  allowExpertChat?: boolean;
+  workspaceRemoteSessionId?: string;
   onManageModels?: () => void;
   workspacePath?: string | null;
   workspaceIdentity?: string;
@@ -1312,6 +1316,8 @@ function SubagentForm({
 }
 
 export function SubagentsSection({
+  allowExpertChat,
+  workspaceRemoteSessionId,
   onManageModels,
   workspacePath,
   workspaceIdentity,
@@ -1711,6 +1717,10 @@ export function SubagentsSection({
   }, [activeScope, agents, query, targetWorkspacePath]);
 
   const groupedAgents = useMemo(() => groupAgentsByScope(filteredAgents), [filteredAgents]);
+  const expertAgents = groupedAgents.builtIn.filter((agent) => publishedExpertForAgent(agent.name));
+  const otherBuiltIns = groupedAgents.builtIn.filter(
+    (agent) => !publishedExpertForAgent(agent.name),
+  );
   const pluginGroups = useMemo(
     () => groupPluginAgentsById(groupedAgents.plugin),
     [groupedAgents.plugin],
@@ -1884,6 +1894,29 @@ export function SubagentsSection({
         <PluginSearchEmptyState label={intl.formatMessage({ id: "settings.subagents.empty" })} />
       ) : (
         <div className="space-y-6">
+          {expertAgents.length > 0 && (
+            <section className="space-y-4">
+              <SettingsResourceGroupHeader
+                count={expertAgents.length}
+                title={intl.formatMessage({ id: "expert.heading" })}
+              />
+              {allowExpertChat && workspacePath ? (
+                <div className="overflow-hidden rounded-xl bg-surface">
+                  {expertAgents.map((agent) => (
+                    <PresetExpertNavigation
+                      key={agent.id}
+                      expertId={publishedExpertForAgent(agent.name)!}
+                      workspacePath={workspacePath}
+                      workspaceIdentity={workspaceIdentity}
+                      workspaceRemoteSessionId={workspaceRemoteSessionId}
+                    />
+                  ))}
+                </div>
+              ) : (
+                renderAgentList(expertAgents)
+              )}
+            </section>
+          )}
           <section
             className={query.trim() && groupedAgents.user.length === 0 ? "hidden" : "space-y-4"}
           >
@@ -1939,15 +1972,15 @@ export function SubagentsSection({
               {renderAgentList(items)}
             </section>
           ))}
-          {groupedAgents.builtIn.length > 0 ? (
+          {otherBuiltIns.length > 0 ? (
             <section className="space-y-4">
               <SettingsResourceGroupHeader
-                count={groupedAgents.builtIn.length}
+                count={otherBuiltIns.length}
                 title={intl.formatMessage({
                   id: "settings.subagents.group.builtIn",
                 })}
               />
-              {renderAgentList(groupedAgents.builtIn)}
+              {renderAgentList(otherBuiltIns)}
             </section>
           ) : null}
         </div>

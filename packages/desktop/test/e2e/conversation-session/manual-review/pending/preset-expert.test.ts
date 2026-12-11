@@ -6,6 +6,12 @@ import { DEFAULT_WORKSPACE, waitForWorkspaceApp } from "../../../helpers/desktop
 import { restartIntoWorkspacePreservingProfile } from "#e2e/helpers/model-provider-restart-runtime";
 
 const software = '[data-testid="preset-expert-software"]';
+const directory = '[data-testid="subagent-directory-open"]';
+async function openExpertList() {
+  await $(directory).waitForClickable();
+  await $(directory).click();
+  await $(software).waitForClickable({ timeout: 15000 });
+}
 const active = (workspacePath = DEFAULT_WORKSPACE) =>
   browser.execute(
     (path) =>
@@ -31,15 +37,21 @@ describe("预置软件专家主会话", () => {
     await project.moveTo();
     await project.$('[data-testid="virtual-project-create-task"]').click();
     await waitForWorkspaceApp(DEFAULT_WORKSPACE, 15000);
-    await $(software).waitForClickable({ timeout: 15000 });
+    await openExpertList();
+    await browser.saveScreenshot(
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "software-expert-directory.png"),
+    );
     await $(software).click();
     await browser.waitUntil(
       async () => (await active())?.startsWith("session_preset.software.") === true,
     );
     const first = await active();
+    await openExpertList();
     await $(software).click();
-    await $('[data-testid="preset-expert-new-software"]').waitForClickable();
+    await $(directory).waitForClickable();
     expect(await active()).toBe(first);
+    await openExpertList();
+    await $('[data-testid="preset-expert-new-software"]').waitForClickable();
     await $('[data-testid="preset-expert-new-software"]').click();
     await browser.waitUntil(async () => {
       const id = await active();
@@ -57,11 +69,11 @@ describe("预置软件专家主会话", () => {
     await restartIntoWorkspacePreservingProfile(DEFAULT_WORKSPACE);
     const restartLogin = await $('[data-testid="enterprise-login-skip"]');
     await browser.waitUntil(
-      async () => (await restartLogin.isClickable()) || (await $(software).isClickable()),
+      async () => (await restartLogin.isClickable()) || (await $(directory).isClickable()),
       { timeout: 20000 },
     );
     if (await restartLogin.isClickable()) await restartLogin.click();
-    await $(software).waitForClickable({ timeout: 15000 });
+    await openExpertList();
     await $(software).click();
     await browser.waitUntil(async () => (await active()) === second);
     await browser.waitUntil(async () => (await $("body").getText()).includes("expert-chat-reply"));
@@ -85,6 +97,7 @@ describe("预置软件专家主会话", () => {
     await other.$('[data-testid="virtual-project-row"]').moveTo();
     await other.$('[data-testid="virtual-project-create-task"]').click();
     await waitForWorkspaceApp(otherPath, 15000);
+    await openExpertList();
     await $(software).click();
     await browser.waitUntil(async () => {
       const id = await active(otherPath);

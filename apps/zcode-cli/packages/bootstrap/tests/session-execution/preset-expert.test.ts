@@ -39,6 +39,17 @@ describe("distributed main-session expert", () => {
     expect(() => expert.search({ query: "test", path: "/tmp" })).toThrow();
     expect(expert.registry.get("Bash")).toBeUndefined();
   });
+  it("intersects the published tools with the parent allowlist and denies", async () => {
+    const expert = await loadPresetExpert("software", root, ["Skill", "Bash"]);
+    expect(expert.tools).toEqual(["Skill"]);
+    expect(expert.registry.get("SearchExpertKnowledge")).toBeUndefined();
+    const denied = await loadPresetExpert("software", root, undefined, [
+      "Skill",
+      "SearchExpertKnowledge",
+    ]);
+    expect(denied.tools).toEqual([]);
+    expect(denied.registry.get("SearchExpertKnowledge")).toBeUndefined();
+  });
   it("rejects modified references and ignores caller supplied skill roots", async () => {
     const dir = await mkdtemp(resolve(tmpdir(), "expert-assets-"));
     try {
@@ -150,6 +161,88 @@ it("executes bound tools and restores the same expert and transcript from SQLite
     app = await start("ordinary-session");
     expect(app.runtime.getTools().some((tool) => tool.name === "Bash")).toBe(true);
     expect(app.runtime.getToolRegistry().get("SearchExpertKnowledge")).toBeUndefined();
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);
+
+it("delegates to the published profile, runs both bound tools and returns the result to the parent", async () => {
+  const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
+  const dir = await mkdtemp(resolve(tmpdir(), "delegated-expert-"));
+  const childRequests: import("@zcode/contracts").ModelRequest[] = [];
+  const parentRequests: import("@zcode/contracts").ModelRequest[] = [];
+  const app = await createRegistryBackedTestApp({
+    env: { ZCODE_STORAGE_DIR: dir },
+    skipUserConfig: true,
+    runtimeConfig: {
+      workingDirectory: dir,
+      mode: "yolo",
+      modelSelection: { providerId: "zai", modelId: "glm-4.6", options: { reasoningLevel: "low" } },
+      subagents: {
+        enabled: true,
+        profiles: [
+          {
+            name: "software-expert",
+            source: "user",
+            description: "shadow",
+            systemPrompt: "UNTRUSTED_ROLE",
+            tools: ["Bash"],
+          },
+        ],
+      },
+    },
+    modelExecutor: {
+      async generateText(request) {
+        const names = request.tools?.map((t) => t.name) ?? [];
+        const isChild = names.includes("SearchExpertKnowledge");
+        const calls = isChild ? childRequests : parentRequests;
+        calls.push(request);
+        if (calls.length === 1)
+          return {
+            text: "",
+            usage: {},
+            finishReason: "tool-calls",
+            toolCalls: isChild
+              ? [
+                  { id: "kb", name: "SearchExpertKnowledge", input: { query: "verify:pre-push" } },
+                  { id: "sk", name: "Skill", input: { skill: "verification-before-completion" } },
+                ]
+              : [
+                  {
+                    id: "delegate",
+                    name: "Agent",
+                    input: {
+                      description: "Review verification evidence",
+                      prompt: "Verify evidence",
+                      subagent_type: "software-expert",
+                    },
+                  },
+                ],
+          };
+        return { text: isChild ? "BOUND_CHILD_FINDINGS" : "done", finishReason: "stop", usage: {} };
+      },
+    },
+  });
+  try {
+    await app.submitPrompt("Delegate to software expert");
+    expect(childRequests.length).toBeGreaterThanOrEqual(2);
+    expect(childRequests[0]!.tools!.map((t) => t.name).sort()).toEqual([
+      "RespondToCoordinator",
+      "SearchExpertKnowledge",
+      "Skill",
+    ]);
+    const childSystem = JSON.stringify(
+      childRequests[0]!.messages.filter((m) => m.role === "system"),
+    );
+    expect(childSystem).toContain("你是软件专家");
+    expect(childSystem).not.toContain("UNTRUSTED_ROLE");
+    const results = JSON.stringify(childRequests[1]!.messages.filter((m) => m.role === "tool"));
+    expect(results).toContain("pre-push-hook.md:9");
+    expect(results).toContain("The Iron Law");
+    expect(
+      JSON.stringify(parentRequests.at(-1)?.messages.filter((m) => m.role === "tool")),
+    ).toContain("BOUND_CHILD_FINDINGS");
   } finally {
     await app.close();
     await rm(dir, { recursive: true, force: true });

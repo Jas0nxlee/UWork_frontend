@@ -20,6 +20,7 @@ export const projectSidebarModule = {
     "remote-project-connection.ts",
     "useSavedWorkflowProjectOptions.ts",
     "RemoteProjectMenu.tsx",
+    "PresetExpertNavigation.tsx",
     "WorkspaceDragOverlay.tsx",
     "useRemoteProjectConnectionPresentation.ts",
     "OfflineRemoteProjectRows.tsx",

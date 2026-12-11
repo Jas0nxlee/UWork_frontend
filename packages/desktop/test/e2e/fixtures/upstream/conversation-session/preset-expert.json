@@ -51,10 +51,11 @@
           "E2E_ORDINARY_CHAT_HELLO"
         ],
         "bodyIncludes": [
-          "Bash"
+          "Bash",
+          "software-expert"
         ],
         "bodyExcludes": [
-          "SearchExpertKnowledge",
+          "Find literal text in this expert's bound knowledge base.",
           "你是软件专家",
           "Generate a concise title"
         ]

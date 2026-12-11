@@ -1,5 +1,5 @@
 import { loadPresetExpert } from "../session-execution/index.js";
-import { presetExpertForSession } from "@zcode/shared";
+import { PRESET_EXPERT_IDS, publishedExpertProfile, presetExpertForSession } from "@zcode/shared";
 import { subagentProfilesFromSnapshot } from "../runtime-subagents/index.js";
 import {
   createCliSessionControlRuntime,
@@ -33,6 +33,7 @@ import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 import {
   AgentRuntime,
+  type AgentRuntimeDeps,
   normalizeAgentProfiles,
   PermissionService,
   buildPluginReferenceCatalog,
@@ -269,9 +270,16 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     // 随 CLI 内置的技能包（dynamic-workflows 等）：不属于任何插件，用户无法停用或卸载。
     const bundledSkillRoots = resolveBundledSkillRoots({ cliStorageRoot, logger });
     const expertId = presetExpertForSession(sessionId);
+    const loadExpert: NonNullable<AgentRuntimeDeps["loadPresetExpert"]> = (id, allowed, denied) =>
+      loadPresetExpert(id, bundledSkillRoots[0]?.path, allowed, denied);
     const expert = expertId
-      ? await loadPresetExpert(expertId, bundledSkillRoots[0]?.path)
+      ? await loadExpert(
+          expertId,
+          options.runtimeConfig?.toolAllowlist,
+          options.runtimeConfig?.toolDisallowlist,
+        )
       : undefined;
+    const publishedProfiles = PRESET_EXPERT_IDS.map(publishedExpertProfile);
     const pluginTemplates = loadPluginAgentTemplates({ logger, plugins: pluginOutcome.plugins });
     const pluginSubagentProfiles =
       hostSubagentSnapshot?.kind === "built-in-fallback"
@@ -280,7 +288,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             {
               logger,
               plugins: pluginOutcome.plugins,
-              reservedProfileNames: zcodeSubagentProfiles.map((profile) => profile.name),
+              reservedProfileNames: [...publishedProfiles, ...zcodeSubagentProfiles].map(
+                (profile) => profile.name,
+              ),
               modelSelectionOverrides:
                 zcodeSubagentProfileOutcome.pluginAgentModelSelectionOverrides,
             },
@@ -292,7 +302,11 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       workingDirectory,
     });
     // 用户目录已在 loader 前完成原地迁移；不能给项目/插件旧身份加内存兼容旁路。
-    const subagentProfiles = [...zcodeSubagentProfiles, ...pluginSubagentProfiles];
+    const subagentProfiles = [
+      ...zcodeSubagentProfiles,
+      ...pluginSubagentProfiles,
+      ...publishedProfiles,
+    ];
     const ownsSessionStore = options.sessionStore === undefined;
     const sessionStore =
       options.sessionStore ?? (await openStartupSessionStore(configResult, startupTimer));
@@ -400,15 +414,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       });
     if (expert) {
       runtimeConfig.systemPrompt = expert.role;
-      const allowed = expert.tools.filter(
-        (name) =>
-          (!runtimeConfig.toolAllowlist || runtimeConfig.toolAllowlist.includes(name)) &&
-          !runtimeConfig.toolDisallowlist?.includes(name),
-      );
-      for (const name of expert.registry.list()) {
-        if (!allowed.includes(name)) expert.registry.unregister(name);
-      }
-      runtimeConfig.toolAllowlist = allowed;
+      runtimeConfig.toolAllowlist = expert.tools;
       runtimeConfig.subagents = { enabled: false, profiles: [] };
       runtimeConfig.mcp = { enabled: false, servers: {} };
       configuredMcpServers = {};
@@ -931,7 +937,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
-      ...(expert ? { toolRegistry: expert.registry } : {}),
+      ...(expert ? { toolRegistry: expert.registry } : { loadPresetExpert: loadExpert }),
       ...(!expert && options.readSubagentRuntimeConfig
         ? {
             loadAgentDefinitions: async (input) => {
@@ -944,7 +950,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                       {
                         logger,
                         plugins: pluginOutcome.plugins,
-                        reservedProfileNames: parsed.profiles.map((profile) => profile.name),
+                        reservedProfileNames: [...publishedProfiles, ...parsed.profiles].map(
+                          (profile) => profile.name,
+                        ),
                         modelSelectionOverrides: parsed.pluginAgentModelSelectionOverrides,
                       },
                       pluginTemplates,
@@ -955,6 +963,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                     ...(options.runtimeConfig?.subagents?.profiles ?? []),
                     ...parsed.profiles,
                     ...pluginProfiles,
+                    ...publishedProfiles,
                   ],
                   {
                     builtInModelSelectionOverrides: {

@@ -7761,7 +7761,9 @@ const enUS: Record<string, string> = {
   "taskList.workflowRun.moreStations": "+{count}",
   "taskList.workflowRun.liveCount": "{count} workflows running",
   "taskGroup.cronGroupName": "Scheduled tasks",
-  "expert.heading": "Experts",
+  "expert.heading": "Preset experts",
+  "expert.software.description":
+    "Discuss software design, troubleshooting and verification here, or ask your assistant to delegate a review.",
   "expert.software": "Software expert",
   "expert.newTopic": "New expert topic",
   "expert.chooseProject": "Select a project task before starting an expert topic.",

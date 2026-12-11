@@ -3,7 +3,12 @@ import { GENERAL_PURPOSE_AGENT_TYPE, buildGeneralPurposeSystemPrompt } from "./g
 import { EXPLORE_AGENT_TYPE } from "./explore.js";
 import { formatExploreAllowedToolsForAgentDescription } from "./explore-tools.js";
 import { filterSubagentChildToolNames } from "./tool-policy.js";
-import type { ModelSelection, AgentProfile } from "@zcode/shared";
+import {
+  publishedExpertForAgent,
+  publishedExpertProfile,
+  type ModelSelection,
+  type AgentProfile,
+} from "@zcode/shared";
 export { parseAgentProfileFromMarkdown } from "@zcode/shared";
 export type {
   AgentProfile,
@@ -64,7 +69,8 @@ export function normalizeAgentProfiles(
     }),
   );
   for (const profile of profiles) {
-    active.set(profile.name, profile);
+    const expertId = publishedExpertForAgent(profile.name);
+    active.set(profile.name, expertId ? publishedExpertProfile(expertId) : profile);
   }
   return Array.from(active.values());
 }

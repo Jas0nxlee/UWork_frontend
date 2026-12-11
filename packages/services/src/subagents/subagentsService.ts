@@ -2,6 +2,9 @@
 import { access, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  PRESET_EXPERT_IDS,
+  publishedExpertForAgent,
+  publishedExpertProfile,
   createAgentStateId,
   createPluginAgentStateId,
   parsePluginSubagentModelSelectionOverrides,
@@ -84,7 +87,11 @@ interface PluginAgentDiscovery {
   runtimeAgents: AgentSummary[];
 }
 
-const BUILT_IN_AGENT_NAMES = new Set(["general-purpose", "Explore"]);
+const BUILT_IN_AGENT_NAMES = new Set([
+  "general-purpose",
+  "Explore",
+  ...PRESET_EXPERT_IDS.map((id) => publishedExpertProfile(id).name),
+]);
 // 与插件加载器同源的优先级，防止子代理目录仍绑定旧清单。
 const PLUGIN_MANIFEST_PATHS = [
   join(UWORK_PLUGIN_MANIFEST_DIR, "plugin.json"),
@@ -99,6 +106,23 @@ function createBuiltInAgents(
   const generalPurposeOverride = modelSelectionOverrides["general-purpose"];
   const exploreOverride = modelSelectionOverrides.Explore;
   return [
+    ...PRESET_EXPERT_IDS.map((key): AgentSummary => {
+      const profile = publishedExpertProfile(key);
+      const identity = { name: profile.name, scope: "built-in", source: "built-in" } as const;
+      return {
+        ...identity,
+        id: createAgentStateId(identity),
+        path: `built-in:${profile.name}`,
+        description: profile.description,
+        systemPrompt: profile.systemPrompt,
+        skills: [...profile.skills],
+        tools: [...profile.tools],
+        injectAgentsMd: false,
+        enabled: true,
+        readOnly: true,
+        color: profile.color,
+      };
+    }),
     {
       id: createAgentStateId({
         name: "general-purpose",
@@ -635,13 +659,15 @@ export function createSubagentsService(options?: SubagentsServiceOptions): ISuba
       }
       const state = await readAgentStateFile(storageOptions);
       const builtInAgents = createBuiltInAgents(state.builtInModelSelectionOverrides);
-      const fileAgents = await discoverFileAgents({
-        diagnostics,
-        includeUserAgents: capability.userScopeAvailable,
-        includeWorkspaceAgents: mode === "allRuntimeScopes",
-        storageOptions,
-        workspacePath: params.workspacePath,
-      });
+      const fileAgents = (
+        await discoverFileAgents({
+          diagnostics,
+          includeUserAgents: capability.userScopeAvailable,
+          includeWorkspaceAgents: mode === "allRuntimeScopes",
+          storageOptions,
+          workspacePath: params.workspacePath,
+        })
+      ).filter((agent) => !publishedExpertForAgent(agent.name));
       const sortedUserAgents = fileAgents
         .filter((agent) => agent.scope === "user")
         .sort((left, right) => left.name.localeCompare(right.name));

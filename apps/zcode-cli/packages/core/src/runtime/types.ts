@@ -356,6 +356,17 @@ export interface AgentRuntimeDeps {
   permissionService?: PermissionService;
   permissionBroker?: PermissionBrokerPort;
   toolScheduler?: ToolScheduler;
+  /** Resolves the immutable bundled assets for a delegated expert at dispatch time. */
+  loadPresetExpert?: (
+    id: import("@zcode/shared").PresetExpertId,
+    allowed?: readonly string[],
+    denied?: readonly string[],
+  ) => Promise<{
+    role: string;
+    tools: readonly string[];
+    registry: ToolRegistry;
+    skillPort: SkillPort;
+  }>;
   toolRegistry?: ToolRegistry;
   toolExecutor?: ToolExecutor;
   hookRunner?: HookRunner;

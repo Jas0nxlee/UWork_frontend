@@ -171,6 +171,7 @@ modules:
       - packages/ui/src/project-sidebar/remote-project-connection.ts
       - packages/ui/src/project-sidebar/useSavedWorkflowProjectOptions.ts
       - packages/ui/src/project-sidebar/RemoteProjectMenu.tsx
+      - packages/ui/src/project-sidebar/PresetExpertNavigation.tsx
       - packages/ui/src/project-sidebar/WorkspaceDragOverlay.tsx
       - packages/ui/src/project-sidebar/useRemoteProjectConnectionPresentation.ts
       - packages/ui/src/project-sidebar/OfflineRemoteProjectRows.tsx
@@ -985,6 +986,18 @@ modules:
       - packages/services/src/managed-worktree-tasks/contract.ts
     layers:
       app: .
+
+  # published-subagents：由 architecture:adopt 登记
+  - id: published-subagents
+    roots:
+      - packages/shared/src/published-subagents
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/shared/src/published-subagents/contract.ts
+    layers:
+      domain: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。
