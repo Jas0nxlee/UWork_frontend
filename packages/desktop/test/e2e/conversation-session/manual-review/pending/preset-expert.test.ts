@@ -44,6 +44,26 @@ describe("预置软件专家主会话", () => {
     await browser.saveScreenshot(
       join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "software-expert-directory.png"),
     );
+    const topics = new Map<string, string>();
+    for (const [id, label] of [
+      ["hardware", "硬件专家"],
+      ["logic", "逻辑专家"],
+      ["mechanical", "结构专家"],
+    ] as const) {
+      const choice = $(`[data-testid="preset-expert-${id}"]`);
+      expect(await choice.getText()).toBe(label);
+      await choice.click();
+      await browser.waitUntil(
+        async () => (await active())?.startsWith(`session_preset.${id}.`) === true,
+      );
+      topics.set(id, (await active())!);
+      await openExpertList();
+    }
+    for (const [id, session] of topics) {
+      await $(`[data-testid="preset-expert-${id}"]`).click();
+      await browser.waitUntil(async () => (await active()) === session);
+      await openExpertList();
+    }
     await $(software).click();
     await browser.waitUntil(
       async () => (await active())?.startsWith("session_preset.software.") === true,

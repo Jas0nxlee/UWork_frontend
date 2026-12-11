@@ -39,6 +39,15 @@ describe("distributed main-session expert", () => {
     expect(() => expert.search({ query: "test", path: "/tmp" })).toThrow();
     expect(expert.registry.get("Bash")).toBeUndefined();
   });
+  it.each([
+    ["hardware", "rtl-handshake-review", "FRAME_ACCEPT"],
+    ["logic", "assembly-fit-review", "GAP_A"],
+    ["mechanical", "board-interface-review", "J2.3"],
+  ] as const)("%s rejects other disciplines' resources", async (id, name, query) => {
+    const expert = await loadPresetExpert(id, root);
+    expect(expert.search({ query })).toContain("No matching lines");
+    await expect(expert.skillPort.loadSkill({ name, workingDirectory: root, roots: [] })).rejects.toThrow("Unbound");
+  });
   it("intersects the published tools with the parent allowlist and denies", async () => {
     const expert = await loadPresetExpert("software", root, ["Skill", "Bash"]);
     expect(expert.tools).toEqual(["Skill"]);
@@ -82,7 +91,13 @@ describe("distributed main-session expert", () => {
   });
 });
 
-it("executes bound tools and restores the same expert and transcript from SQLite", async () => {
+it.each([
+  ["software", "软件专家", "verification-before-completion", "The Iron Law", "verify:pre-push", "pre-push-hook.md"],
+  ["hardware", "硬件专家", "board-interface-review", "核对电平范围", "J2.3", "sensor-board.md"],
+  ["logic", "逻辑专家", "rtl-handshake-review", "列出采样沿", "FRAME_ACCEPT", "stream-interface.md"],
+  ["mechanical", "结构专家", "assembly-fit-review", "列出尺寸链", "GAP_A", "enclosure-fit.md"],
+] as const)("%s executes its bound tools and restores its transcript", async (expertId, label, skill, skillText, query, document) => {
+  const id = createPresetExpertSessionId(expertId, "123");
   const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
   const dir = await mkdtemp(resolve(tmpdir(), "preset-expert-test-"));
   const requests: import("@zcode/contracts").ModelRequest[] = [];
@@ -110,7 +125,7 @@ it("executes bound tools and restores the same expert and transcript from SQLite
               toolCall: {
                 id: "bound-search",
                 name: "SearchExpertKnowledge",
-                input: { query: "verify:pre-push" },
+                input: { query },
               },
             };
             yield {
@@ -118,7 +133,7 @@ it("executes bound tools and restores the same expert and transcript from SQLite
               toolCall: {
                 id: "bound-skill",
                 name: "Skill",
-                input: { skill: "verification-before-completion" },
+                input: { skill },
               },
             };
             yield { type: "finish", finishReason: "tool-calls", usage: {} };
@@ -134,7 +149,7 @@ it("executes bound tools and restores the same expert and transcript from SQLite
     await app.submitPrompt("E2E_PRESET_EXPERT");
     const first = requests[0]!;
     expect(JSON.stringify(first.messages.filter((message) => message.role === "system"))).toContain(
-      "你是软件专家",
+      `你是${label}`,
     );
     expect(first.tools?.map((tool) => tool.name).sort()).toEqual([
       "SearchExpertKnowledge",
@@ -143,14 +158,14 @@ it("executes bound tools and restores the same expert and transcript from SQLite
     const results = JSON.stringify(
       requests.at(-1)?.messages.filter((message) => message.role === "tool"),
     );
-    expect(results).toContain("pre-push-hook.md:");
-    expect(results).toContain("The Iron Law");
+    expect(results).toContain(`${document}:`);
+    expect(results).toContain(skillText);
     await app.close();
     app = await start(id, true);
     await app.resume();
     expect(JSON.stringify(await app.loadSessionTranscript())).toContain("E2E_PRESET_EXPERT");
     await app.submitPrompt("E2E_PRESET_CONTINUE");
-    expect(JSON.stringify(requests.at(-1)?.messages)).toContain("你是软件专家");
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain(`你是${label}`);
     expect(
       app.runtime
         .getTools()

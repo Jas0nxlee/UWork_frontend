@@ -933,6 +933,9 @@ describe("createSubagentsService", () => {
 
     expect(result.agents.map((agent) => agent.name)).toEqual([
       "software-expert",
+      "hardware-expert",
+      "logic-expert",
+      "mechanical-expert",
       "general-purpose",
       "Explore",
       "code-reviewer",
