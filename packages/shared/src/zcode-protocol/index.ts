@@ -1,5 +1,6 @@
 import {
   isDirectAgentKey,
+  publishedSubagents,
   PRESET_EXPERT_IDS,
   type PresetExpertId,
 } from "../published-subagents/contract.js";
@@ -2058,6 +2059,46 @@ export function presetExpertForSession(sessionId: string): PresetExpertId | unde
   const fields = sessionId.slice(expertSessionPrefix.length).split(".");
   if (fields.length !== 2 || !fields[1]) throw new Error("Invalid preset expert session ID");
   return presetExpertIdSchema.parse(fields[0]);
+}
+
+export function titleFromInput(input: string): string {
+  const compact = input.trim().replace(/\s+/g, " ");
+  if (!compact) return "Untitled session";
+  return compact.length <= 60 ? compact : `${compact.slice(0, 57)}...`;
+}
+
+export function emptyExpertTopicTitle(
+  sessionId: string,
+  created: number,
+  language?: string,
+): string | undefined {
+  let key: string | undefined;
+  try {
+    key = presetExpertForSession(sessionId);
+  } catch {
+    // 历史库可能包含已下架的定义，此时不能猜测身份或中断其他会话的迁移。
+    return undefined;
+  }
+  if (!key) return undefined;
+  const profile = publishedSubagents[key];
+  const label = profile
+    ? ((language?.startsWith("en") ? profile.displayNameEn : profile.displayName) ??
+      profile.profile.name)
+    : decodeURIComponent(key.slice(key.indexOf("~") + 1));
+  const date = new Date(created);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${label} · ${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/** 未连接的工作区可能仍缓存升级前的占位名；只读投影不触发 CLI 或改写手动标题。 */
+export function indexedExpertTopicTitle(
+  sessionId: string,
+  title: string,
+  overridden: boolean,
+  created: number,
+): string {
+  if (overridden || title !== "Untitled session" || !created) return title;
+  return emptyExpertTopicTitle(sessionId, created) ?? title;
 }
 
 /** Branches which copy a transcript must keep its published resource binding. */

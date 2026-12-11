@@ -71,6 +71,8 @@ describe("预置软件专家主会话", () => {
     await browser.waitUntil(
       async () => (await active())?.startsWith(`session_preset.user~${name}.`) === true,
     );
+    const header = $('[data-testid="workspace-title"]');
+    await browser.waitUntil(async () => (await header.getText()).startsWith(name + " · "));
     const project = await $('[data-testid="virtual-project-row"]');
     await project.moveTo();
     await project.$('[data-testid="virtual-project-create-task"]').click();
@@ -91,6 +93,7 @@ describe("预置软件专家主会话", () => {
       await browser.waitUntil(
         async () => (await active())?.startsWith(`session_preset.${id}.`) === true,
       );
+      await browser.waitUntil(async () => (await header.getText()).startsWith(label + " · "));
       topics.set(id, (await active())!);
       await openExpertList();
     }

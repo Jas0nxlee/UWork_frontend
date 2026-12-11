@@ -6,6 +6,40 @@ import { SESSION_DATABASE_IDENTITY_MIGRATION } from "@zcode/shared/sqlite-migrat
 import { OFFICIAL_GLM_SELECTION_MIGRATION_SQL } from "./migrations/0021-official-glm-selection.js";
 import { BACKFILLED_SESSION_REASONING_MIGRATION_SQL } from "./migrations/0022-backfilled-session-reasoning.js";
 
+import { emptyExpertTopicTitle, titleFromInput } from "@zcode/shared";
+
+const candidates = `SELECT id, time_created FROM session
+  WHERE id GLOB 'session_preset.*' AND title='Untitled session' AND title_source IN ('first_input','default')`;
+const firstQuestion = `SELECT m.id, json_extract(p.data,'$.text') AS text
+  FROM message m JOIN part p ON p.message_id=m.id
+  WHERE m.session_id=? AND json_valid(m.data) AND json_valid(p.data)
+    AND json_extract(m.data,'$.role')='user'
+    AND coalesce(json_extract(m.data,'$.synthetic'),0)=0
+    AND coalesce(json_extract(m.data,'$.visibility'),'visible')<>'model-only'
+    AND json_extract(p.data,'$.type')='text' AND coalesce(json_extract(p.data,'$.synthetic'),0)=0
+    AND trim(json_extract(p.data,'$.text'),char(9,10,13,32))<>''
+  ORDER BY m.sequence,m.time_created,m.id,p.sequence,p.time_created,p.id LIMIT 1`;
+const setTitle = "UPDATE session SET title=?,title_source=?,title_message_id=? WHERE id=?";
+
+const expertTopicTitleMigration: SqliteMigration = {
+  id: "0025_expert_topic_titles",
+  appVersion: "0.17.0",
+  touchedTables: ["session"],
+  sql: [candidates, firstQuestion, setTitle].join(";\n"),
+  apply(db) {
+    // 旧版提前保存空专家会话，写入了 first_input 占位名。仅修复系统占位名，保留原活动时间和项目归属。
+    const question = db.prepare(firstQuestion);
+    const update = db.prepare(setTitle);
+    for (const row of db.prepare(candidates).all()) {
+      const emptyTitle = emptyExpertTopicTitle(String(row.id), Number(row.time_created));
+      if (!emptyTitle) continue;
+      const first = question.get(row.id);
+      if (first) update.run(titleFromInput(String(first.text)), "first_input", first.id, row.id);
+      else update.run(emptyTitle, "default", null, row.id);
+    }
+  },
+};
+
 export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   {
     appVersion: "0.2.0",
@@ -984,4 +1018,5 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
     `,
   },
   { ...SESSION_DATABASE_IDENTITY_MIGRATION, touchedTables: ["zcode_database_identity"] },
+  expertTopicTitleMigration,
 ];

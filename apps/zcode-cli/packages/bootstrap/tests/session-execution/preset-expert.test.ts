@@ -8,6 +8,7 @@ import {
   inheritPresetExpertSessionId,
   presetExpertForSession,
 } from "@zcode/shared";
+import { createSqliteSessionStore } from "@zcode/adapters/storage";
 import { loadAgentKnowledge, loadPresetExpert } from "../../src/session-execution/index.js";
 
 const root = fileURLToPath(new URL("../../../bundled-skills/skills", import.meta.url));
@@ -359,5 +360,50 @@ it("rejects missing and out-of-scope custom knowledge, including symlink targets
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("names an empty expert topic, then uses the first visible question and preserves manual titles", async () => {
+  const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
+  const directory = await mkdtemp(resolve(tmpdir(), "expert-title-"));
+  const store = await createSqliteSessionStore({ dbPath: ":memory:" });
+  const app = await createRegistryBackedTestApp({
+    env: { ZCODE_STORAGE_DIR: directory },
+    skipUserConfig: true,
+    sessionId: id as import("@zcode/contracts").SessionId,
+    sessionStore: store,
+    runtimeConfig: {
+      workingDirectory: directory,
+      modelSelection: { providerId: "zai", modelId: "glm-4.6", options: { reasoningLevel: "low" } },
+    },
+    modelExecutor: {
+      async generateText() {
+        return { text: "ok", finishReason: "stop", usage: {} };
+      },
+    },
+  });
+  try {
+    await app.runtime.ensureSessionPersistedForExternalActivity("");
+    expect(await store.getSession(app.sessionId)).toMatchObject({
+      title: expect.stringMatching(/^软件专家 · /),
+      titleSource: "default",
+    });
+    await app.submitPrompt("核对测试");
+    expect(await store.getSession(app.sessionId)).toMatchObject({
+      title: "核对测试",
+      titleSource: "first_input",
+    });
+    await app.submitPrompt("继续");
+    expect((await store.getSession(app.sessionId))?.title).toBe("核对测试");
+    await app.setCustomSessionTitle({ title: "我的评审" });
+    await app.submitPrompt("继续");
+    expect(await store.getSession(app.sessionId)).toMatchObject({
+      title: "我的评审",
+      titleSource: "custom",
+    });
+  } finally {
+    await app.close?.();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

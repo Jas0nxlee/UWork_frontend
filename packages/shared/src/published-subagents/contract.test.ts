@@ -33,3 +33,14 @@ describe("published subagents", () => {
     expect(publishedExpertForAgent("general-purpose")).toBeUndefined();
   });
 });
+
+it("displays a name for an offline expert topic while preserving literal manual and ordinary titles", async () => {
+  const { indexedExpertTopicTitle } = await import("../zcode-protocol/index.js");
+  const id = "session_preset.user~review.topic";
+  expect(indexedExpertTopicTitle(id, "Untitled session", false, 1000)).toMatch(/^review · /);
+  expect(indexedExpertTopicTitle(id, "Untitled session", true, 1000)).toBe("Untitled session");
+  expect(indexedExpertTopicTitle("ordinary", "Untitled session", false, 1000)).toBe(
+    "Untitled session",
+  );
+  expect(indexedExpertTopicTitle(id, "我的话题", false, 1000)).toBe("我的话题");
+});

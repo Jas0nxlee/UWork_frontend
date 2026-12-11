@@ -160,6 +160,7 @@ describe("DB109 会话库正式数据迁移", () => {
       expect.arrayContaining([
         "0023_session_soft_delete_outcome",
         "0024_session_database_identity",
+        "0025_expert_topic_titles",
       ]),
     );
     expect(raw("session_entry", "selection")).toEqual({

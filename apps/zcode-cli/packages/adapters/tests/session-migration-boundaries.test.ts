@@ -75,3 +75,45 @@ describe("each CLI migration writes only its declared tables", () => {
     },
   );
 });
+
+it("recovers expert placeholder titles without changing manual titles, ordinary sessions or activity times", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE session(id TEXT PRIMARY KEY,title TEXT,title_source TEXT,title_message_id TEXT,time_created INTEGER,time_updated INTEGER);
+      CREATE TABLE message(id TEXT,session_id TEXT,data TEXT,sequence INTEGER,time_created INTEGER);
+      CREATE TABLE part(id TEXT,message_id TEXT,data TEXT,sequence INTEGER,time_created INTEGER);
+      INSERT INTO session VALUES
+        ('session_preset.software.empty','Untitled session','first_input',NULL,1,2),
+        ('session_preset.user~review.topic','Untitled session','first_input',NULL,1,3),
+        ('session_preset.logic.manual','Untitled session','custom',NULL,1,4),
+        ('ordinary','Untitled session','first_input',NULL,1,5);
+      INSERT INTO message VALUES
+        ('m1','session_preset.user~review.topic','{"role":"user","synthetic":true}',1,1),
+        ('m2','session_preset.user~review.topic','{"role":"user"}',2,2);
+      INSERT INTO part VALUES ('p1','m1','{"type":"text","text":"internal"}',1,1),
+        ('p2','m2','{"type":"text","text":"  核对   采样沿 "}',1,2);
+    `);
+    const repair = SQLITE_MIGRATIONS.find((entry) => entry.id === "0025_expert_topic_titles");
+    expect(repair?.apply).toBeTypeOf("function");
+    repair!.apply!(db);
+    const rows = db
+      .prepare("SELECT title,title_source,time_updated FROM session ORDER BY time_updated")
+      .all();
+    expect(rows.map(({ title }) => title)).toEqual([
+      expect.stringMatching(/^软件专家 · /),
+      "核对 采样沿",
+      "Untitled session",
+      "Untitled session",
+    ]);
+    expect(rows.map(({ title_source }) => title_source)).toEqual([
+      "default",
+      "first_input",
+      "custom",
+      "first_input",
+    ]);
+    expect(rows.map(({ time_updated }) => time_updated)).toEqual([2, 3, 4, 5]);
+  } finally {
+    db.close();
+  }
+});

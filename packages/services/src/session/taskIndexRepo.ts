@@ -8,6 +8,7 @@ import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
+  indexedExpertTopicTitle,
   isRemoteWorkspaceIdentity,
   normalizeAgentProviderToZCodeAgent,
   zcodeTaskMetaSchema,
@@ -125,7 +126,12 @@ function rowToMeta(row: TaskIndexRow): ZCodeTaskMeta {
   const meta = readPresentation(row);
   return {
     ...meta,
-    title: row.title_overridden === 1 ? row.title : (row.cli_title ?? ""),
+    title: indexedExpertTopicTitle(
+      row.task_id,
+      row.title_overridden === 1 ? row.title : (row.cli_title ?? ""),
+      row.title_overridden === 1 || row.cli_title_source === "custom",
+      row.cli_created_at ?? 0,
+    ),
     titleOverridden: row.title_overridden === 1 || row.cli_title_source === "custom",
     createdAt: row.cli_created_at ?? 0,
     updatedAt: row.cli_updated_at ?? 0,
