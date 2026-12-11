@@ -24,6 +24,7 @@ export {
   ProjectDirectoryProvider,
   useOptionalProjectDirectory,
 } from "@/project-sidebar/ProjectDirectoryProvider.js";
+export { ExpertProjectMenu } from "./ExpertProjectMenu.js";
 export { ProjectComposerMenu } from "@/project-sidebar/ProjectComposerMenu.js";
 import { useProjectTaskNavigation } from "@/project-sidebar/useProjectTaskNavigation.js";
 import { useProjectFileTree } from "@/project-sidebar/useProjectFileTree.js";
@@ -231,14 +232,7 @@ export const ProjectSidebar = memo(function ProjectSidebar(props: ProjectSidebar
                 </div>
               ) : null}
               {/* 原因：顶层新建显式传 null 会抹掉当前项目；省略归属，让 Root 与快捷键共用继承路径。 */}
-              <ProjectSidebarNavigation
-                props={props}
-                onCreate={() => props.onCreateTask()}
-                onOpenSubagents={() => {
-                  setPendingSettingsSection("subagents");
-                  openSettings();
-                }}
-              />
+              <ProjectSidebarNavigation props={props} onCreate={() => props.onCreateTask()} />
               <div
                 data-testid="sidebar-task-list-region"
                 className="flex min-h-0 flex-1 flex-col border-t border-border/50 pt-3 [anchor-name:--sidebar-task-list-divider]"

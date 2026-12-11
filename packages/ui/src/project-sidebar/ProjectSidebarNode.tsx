@@ -1,3 +1,4 @@
+import { moveTaskToProject } from "./move-task-to-project.js";
 import { memo } from "react";
 import { shallow } from "zustand/shallow";
 import { Plug } from "lucide-react";
@@ -154,23 +155,10 @@ export const ProjectSidebarNode = memo(
         onMove={(task) =>
           runProjectAction(async () => {
             if (!service) return;
-            try {
-              await service.moveTask({ task, projectId: project.id, hostId: project.hostId });
-            } catch (cause) {
-              if (
-                project.hostId !== "local" ||
-                !String(cause).includes("project.root-confirmation-required")
-              )
-                throw cause;
-              if (!(await confirm({ title: msg("addFolder"), description: task.workspacePath })))
-                return;
-              await service.moveTask({
-                task,
-                projectId: project.id,
-                hostId: project.hostId,
-                addMissingRoot: true,
-              });
-            }
+            const moved = await moveTaskToProject(service, task, project, () =>
+              confirm({ title: msg("addFolder"), description: task.workspacePath }),
+            );
+            if (!moved) return;
             await refresh();
           })
         }

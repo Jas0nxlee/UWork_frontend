@@ -11,7 +11,10 @@ import { latestExpertTopic } from "./expert-topics.js";
 import { useWorkspaceTaskNavigation } from "@/app-shell/useWorkspaceTaskNavigation.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
 
+import type { ProjectSidebarProps } from "./contract.js";
+
 type Props = {
+  onSelectTask?: ProjectSidebarProps["onSelectTask"];
   workspacePath: string;
   workspaceIdentity?: string;
   workspaceRemoteSessionId?: string;
@@ -22,6 +25,7 @@ export function PresetExpertNavigation({
   workspaceIdentity,
   workspaceRemoteSessionId,
   expertId,
+  onSelectTask,
 }: Props) {
   const services = useWorkspaceServices(workspacePath, workspaceRemoteSessionId, workspaceIdentity);
   const { intl } = useZCodeIntl();
@@ -68,11 +72,15 @@ export function PresetExpertNavigation({
         (project) =>
           !project.deleted && project.roots.some((root) => root.rootPath === workspacePath),
       );
+      // 草稿显式的 null 表示项目外工作，即使目录只匹配一个项目也要保留这次选择。
       const projectId = active
         ? active.projectId
-        : (draftProjectId ?? (candidates.length === 1 ? candidates[0]!.id : null));
-      if (!active && !projectId && candidates.length > 1)
-        throw new Error(intl.formatMessage({ id: "expert.chooseProject" }));
+        : draftProjectId !== undefined
+          ? draftProjectId
+          : candidates.length === 1
+            ? candidates[0]!.id
+            : null;
+
       const latest = !newTopic && latestExpertTopic(tree.tasks, workspaceKey, projectId, expertId);
       let taskId = latest ? latest.taskId : undefined;
       if (!taskId) {
@@ -91,7 +99,11 @@ export function PresetExpertNavigation({
       }
       if (presetExpertForSession(taskId) !== expertId)
         throw new Error(intl.formatMessage({ id: "expert.unsupported" }));
-      if (current()) handleSelectTask(workspacePath, taskId, workspaceIdentity);
+      if (current()) {
+        if (onSelectTask)
+          onSelectTask(workspacePath, taskId, workspaceIdentity, workspaceRemoteSessionId);
+        else handleSelectTask(workspacePath, taskId, workspaceIdentity);
+      }
     } catch (error) {
       if (current()) toast(error instanceof Error ? error.message : String(error));
     } finally {

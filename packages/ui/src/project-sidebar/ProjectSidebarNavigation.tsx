@@ -1,7 +1,8 @@
-import { Blocks, CalendarClock, Users } from "lucide-react";
+import { Blocks, CalendarClock } from "lucide-react";
 import { TID_AUTOMATIONS_OPEN } from "@zcode/shared/test-ids";
 import type { ProjectSidebarProps } from "@/project-sidebar/contract.js";
 import { Button } from "@/components/ui/button.js";
+import { ExpertPicker } from "./ExpertPicker.js";
 import { NewTaskButtonGroup } from "@/NewTaskButtonGroup.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { WebRemoteControlDeviceHeader } from "@/web-remote-control/WebRemoteControlDeviceHeader.js";
@@ -10,11 +11,13 @@ import { WebRemoteControlDeviceHeader } from "@/web-remote-control/WebRemoteCont
 export function ProjectSidebarNavigation({
   props,
   onCreate,
-  onOpenSubagents,
 }: {
   props: Pick<
     ProjectSidebarProps,
     | "workspacePath"
+    | "workspaceIdentity"
+    | "workspaceRemoteSessionId"
+    | "onSelectTask"
     | "isDesktop"
     | "isWebRemoteControl"
     | "onOpenAutomations"
@@ -24,7 +27,6 @@ export function ProjectSidebarNavigation({
     | "webRemoteControlWorkspaceSwitcher"
   >;
   onCreate(): void;
-  onOpenSubagents?: () => void;
 }) {
   const { intl } = useZCodeIntl();
   const deviceNavigation = props.webRemoteControlWorkspaceSwitcher?.deviceNavigation;
@@ -62,17 +64,8 @@ export function ProjectSidebarNavigation({
         <Blocks className="size-4" />
         {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
       </Button>
-      {props.isDesktop && !props.isWebRemoteControl && props.workspacePath && onOpenSubagents && (
-        <Button
-          variant="ghost"
-          size="lg"
-          className="w-full justify-start gap-2"
-          data-testid="subagent-directory-open"
-          onClick={onOpenSubagents}
-        >
-          <Users className="size-4" />
-          {intl.formatMessage({ id: "settings.subagents.title" })}
-        </Button>
+      {props.isDesktop && !props.isWebRemoteControl && props.workspacePath && (
+        <ExpertPicker {...props} />
       )}
     </div>
   );
