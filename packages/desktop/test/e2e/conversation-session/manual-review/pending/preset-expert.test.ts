@@ -109,11 +109,12 @@ describe("预置软件专家主会话", () => {
     await mkdir(otherPath, { recursive: true });
     await $('[data-testid="project-section"]').moveTo();
     await $('[data-testid="virtual-project-add"]').click();
-    await $('[data-testid="virtual-project-name"]').setValue("Expert Project B");
+    const targetName = "Expert Project B-" + "Interface".repeat(12);
+    await $('[data-testid="virtual-project-name"]').setValue(targetName);
     await selectNativeProjectDirectories([otherPath]);
     await $('[data-testid="virtual-project-save"]').click();
     const trust = await $('[data-testid="project-folder-trust-confirm"]');
-    const other = await $('[data-project-name="Expert Project B"]');
+    const other = await $(`[data-project-name="${targetName}"]`);
     await browser.waitUntil(async () => (await trust.isDisplayed()) || (await other.isDisplayed()));
     if (await trust.isDisplayed()) await trust.click();
     await other.waitForDisplayed();
@@ -171,12 +172,32 @@ describe("预置软件专家主会话", () => {
     expect(await $(attach).getText()).toMatch(/关联项目|Attach to project/i);
     await $(attach).click();
     const chooseB = await $(
-      '[data-testid="expert-project-option"][data-project-name="Expert Project B"]',
+      `[data-testid="expert-project-option"][data-project-name="${targetName}"]`,
     );
     await chooseB.waitForClickable();
     await chooseB.click();
     const confirm = $('[data-testid="confirm-dialog-confirm"]');
     await confirm.waitForClickable();
+    const dialog = $('[role="dialog"][data-state="open"]');
+    expect(await dialog.getText()).toContain(targetName);
+    const sessionPath = await $('[data-testid="workspace-path"]').getAttribute(
+      "data-workspace-abs-path",
+    );
+    expect(sessionPath).toBeTruthy();
+    expect(await dialog.getText()).not.toContain(sessionPath!);
+    expect(
+      await browser.execute(() => {
+        const panel = document.querySelector('[role="dialog"][data-state="open"]')!;
+        const action = panel.querySelector('[data-testid="confirm-dialog-confirm"]')!;
+        return (
+          panel.scrollWidth <= panel.clientWidth &&
+          action.getBoundingClientRect().right <= panel.getBoundingClientRect().right
+        );
+      }),
+    ).toBe(true);
+    await browser.saveScreenshot(
+      join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "expert-target-project.png"),
+    );
     await browser.keys("Escape");
     await confirm.waitForDisplayed({ reverse: true });
     expect(await $(attach).getText()).toMatch(/关联项目|Attach to project/i);
@@ -187,7 +208,7 @@ describe("预置软件专家主会话", () => {
     await confirm.click();
     const moved = other.$(`[data-testid="${testId(TID_TASK_ITEM, detached!)}"]`);
     await moved.waitForDisplayed();
-    expect(await $(attach).getText()).toContain("Expert Project B");
+    expect(await $(attach).getText()).toContain(targetName);
     expect(await pane.getAttribute("data-session-id")).toBe(detached);
     await $(attach).click();
     const createProject = '[data-testid="expert-project-create"]';
@@ -197,7 +218,7 @@ describe("预置软件专家主会话", () => {
     await $(projectName).waitForDisplayed();
     await browser.keys("Escape");
     await $(projectName).waitForDisplayed({ reverse: true });
-    expect(await $(attach).getText()).toContain("Expert Project B");
+    expect(await $(attach).getText()).toContain(targetName);
     await $(attach).waitForClickable();
     await $(attach).click();
     await $(createProject).waitForClickable();

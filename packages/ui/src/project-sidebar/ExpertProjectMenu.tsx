@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { toast } from "@/components/ui/toast.js";
-import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { useConfirmProjectAttachment } from "./useConfirmProjectAttachment.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useOptionalProjectDirectory } from "./ProjectDirectoryProvider.js";
 import { moveTaskToProject } from "./move-task-to-project.js";
@@ -21,7 +21,7 @@ import type { ProjectTaskRef, VirtualProject } from "./contract.js";
 export function ExpertProjectMenu(ref: ProjectTaskRef) {
   const directory = useOptionalProjectDirectory();
   const { intl } = useZCodeIntl();
-  const confirm = useConfirmDialog();
+  const confirmAttachment = useConfirmProjectAttachment();
   const pending = useRef(false);
   const createOnMenuClose = useRef(false);
   const [creating, setCreating] = useState(false);
@@ -42,10 +42,7 @@ export function ExpertProjectMenu(ref: ProjectTaskRef) {
     setBusy(true);
     try {
       const moved = await moveTaskToProject(service, ref, project, () =>
-        confirm({
-          title: intl.formatMessage({ id: "project.addFolder" }),
-          description: ref.workspacePath,
-        }),
+        confirmAttachment(project.name),
       );
       if (moved) {
         preferences.setExpanded(project, true);

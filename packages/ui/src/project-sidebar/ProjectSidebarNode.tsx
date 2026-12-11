@@ -14,7 +14,7 @@ import { ProjectNode } from "@/project-sidebar/ProjectNode.js";
 import type { ProjectNodeProps } from "@/project-sidebar/ProjectNodeContent.js";
 import { projectSourceServerId } from "@/project-sidebar/view.js";
 import { useTabStoreApi } from "@/store/TabStoreProvider.js";
-import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { useConfirmProjectAttachment } from "./useConfirmProjectAttachment.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { toast } from "@/components/ui/toast.js";
@@ -71,7 +71,7 @@ export const ProjectSidebarNode = memo(
     ...display
   }: Props) {
     const { intl } = useZCodeIntl();
-    const confirm = useConfirmDialog();
+    const confirmAttachment = useConfirmProjectAttachment();
     const tabStore = useTabStoreApi();
     const msg = (id: string) => intl.formatMessage({ id: `project.${id}` });
     const sourceServerId = projectSourceServerId(project);
@@ -156,7 +156,7 @@ export const ProjectSidebarNode = memo(
           runProjectAction(async () => {
             if (!service) return;
             const moved = await moveTaskToProject(service, task, project, () =>
-              confirm({ title: msg("addFolder"), description: task.workspacePath }),
+              confirmAttachment(project.name),
             );
             if (!moved) return;
             await refresh();
