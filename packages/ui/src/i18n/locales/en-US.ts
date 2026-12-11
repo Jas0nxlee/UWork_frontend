@@ -7762,6 +7762,7 @@ const enUS: Record<string, string> = {
   "taskList.workflowRun.liveCount": "{count} workflows running",
   "taskGroup.cronGroupName": "Scheduled tasks",
   "expert.choose": "Choose an expert",
+  "expert.createProject": "New project",
   "expert.attachProject": "Attach to project",
   "expert.noProjects": "No projects available on this device",
   "expert.heading": "Preset experts",

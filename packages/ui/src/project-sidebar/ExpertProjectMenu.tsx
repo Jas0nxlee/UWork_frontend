@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button.js";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.js";
 import { toast } from "@/components/ui/toast.js";
@@ -13,6 +14,7 @@ import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { useOptionalProjectDirectory } from "./ProjectDirectoryProvider.js";
 import { moveTaskToProject } from "./move-task-to-project.js";
+import { ProjectCreation } from "./ProjectCreation.js";
 import { projectKey } from "./view.js";
 import type { ProjectTaskRef, VirtualProject } from "./contract.js";
 
@@ -21,6 +23,8 @@ export function ExpertProjectMenu(ref: ProjectTaskRef) {
   const { intl } = useZCodeIntl();
   const confirm = useConfirmDialog();
   const pending = useRef(false);
+  const createOnMenuClose = useRef(false);
+  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!directory?.service) return null;
   const { service, projects, availability, preferences, refresh, factTree } = directory;
@@ -47,47 +51,91 @@ export function ExpertProjectMenu(ref: ProjectTaskRef) {
         preferences.setExpanded(project, true);
         await refresh();
       }
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
     } finally {
       pending.current = false;
       setBusy(false);
     }
   };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!task || busy}
-          aria-label={title}
-          data-testid="expert-project-menu"
-          className="min-w-0 max-w-44"
-        >
-          <span className="truncate">{selected?.name ?? title}</span>
-          <ChevronDown className="size-3.5 shrink-0" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {choices.map((project) => (
-          <DropdownMenuCheckboxItem
-            key={projectKey(project)}
-            checked={project.id === task?.projectId}
-            data-testid="expert-project-option"
-            data-project-name={project.name}
-            disabled={availability.get(projectKey(project))?.online === false}
-            onSelect={() => void attach(project)}
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!task || busy}
+            aria-label={title}
+            data-testid="expert-project-menu"
+            className="min-w-0 max-w-44"
           >
-            {project.name}
-          </DropdownMenuCheckboxItem>
-        ))}
-        {choices.length === 0 && (
-          <DropdownMenuItem disabled>
-            {intl.formatMessage({ id: "expert.noProjects" })}
+            <span className="truncate">{selected?.name ?? title}</span>
+            <ChevronDown className="size-3.5 shrink-0" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          onCloseAutoFocus={(event) => {
+            if (createOnMenuClose.current) {
+              // 等菜单退出后再把焦点交给创建弹窗，避免取消弹窗时菜单仍在处理焦点。
+              event.preventDefault();
+              createOnMenuClose.current = false;
+              setCreating(true);
+            }
+          }}
+        >
+          {choices.map((project) => (
+            <DropdownMenuCheckboxItem
+              key={projectKey(project)}
+              checked={project.id === task?.projectId}
+              data-testid="expert-project-option"
+              data-project-name={project.name}
+              disabled={availability.get(projectKey(project))?.online === false}
+              onSelect={() =>
+                void attach(project).catch((error) =>
+                  toast(error instanceof Error ? error.message : String(error)),
+                )
+              }
+            >
+              {project.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+          {choices.length === 0 && (
+            <DropdownMenuItem disabled>
+              {intl.formatMessage({ id: "expert.noProjects" })}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-testid="expert-project-create"
+            disabled={
+              task?.hostId !== "local" &&
+              (!directory.remoteService ||
+                !directory.directory.hosts.some(
+                  (host) => host.id === task?.hostId && host.connectionStatus === "online",
+                ))
+            }
+            onSelect={() => {
+              createOnMenuClose.current = true;
+            }}
+          >
+            <FolderPlus className="size-4" />
+            {intl.formatMessage({ id: "expert.createProject" })}
           </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {creating && task && (
+        <ProjectCreation
+          workspacePath={ref.workspacePath}
+          workspaceIdentity={ref.workspaceIdentity}
+          sessionTarget={{ hostId: task.hostId, attach }}
+          projects={factTree.projects.filter((project) => project.hostId === task.hostId)}
+          directory={directory.directory}
+          service={service}
+          remoteService={directory.remoteService}
+          onClose={() => setCreating(false)}
+          onSaved={refresh}
+        />
+      )}
+    </>
   );
 }

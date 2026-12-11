@@ -7370,6 +7370,7 @@ const zhCN: Record<string, string> = {
   // ---- 自动化 / Automations ----
   // Automations 同时包含定时任务和闲时任务，顶层入口不能误用其中一个子类型的名称。
   "expert.choose": "选择专家",
+  "expert.createProject": "新建项目",
   "expert.attachProject": "关联项目",
   "expert.noProjects": "当前设备还没有可选项目",
   "expert.heading": "预置专家",

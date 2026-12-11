@@ -1,6 +1,6 @@
 # Conversation Session Case Catalog
 
-PX01–PX08 的使用场景和验收断言见[随包专家主会话](../specs/preset-expert.md)。
+PX01–PX09 的使用场景和验收断言见[随包专家主会话](../specs/preset-expert.md)。
 
 ## 项目与任务草稿生命周期（2026-10-16）
 

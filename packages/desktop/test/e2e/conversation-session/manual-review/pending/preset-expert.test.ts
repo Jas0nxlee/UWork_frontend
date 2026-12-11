@@ -169,6 +169,28 @@ describe("预置软件专家主会话", () => {
     await moved.waitForDisplayed();
     expect(await $(attach).getText()).toContain("Expert Project B");
     expect(await pane.getAttribute("data-session-id")).toBe(detached);
+    await $(attach).click();
+    const createProject = '[data-testid="expert-project-create"]';
+    await $(createProject).waitForClickable();
+    await $(createProject).click();
+    const projectName = '[data-testid="virtual-project-name"]';
+    await $(projectName).waitForDisplayed();
+    await browser.keys("Escape");
+    await $(projectName).waitForDisplayed({ reverse: true });
+    expect(await $(attach).getText()).toContain("Expert Project B");
+    await $(attach).waitForClickable();
+    await $(attach).click();
+    await $(createProject).waitForClickable();
+    await $(createProject).click();
+    await $(projectName).setValue("Expert Project C");
+    await $('[data-testid="virtual-project-save"]').click();
+    await $('[data-testid="project-folder-trust-confirm"]').waitForClickable();
+    await $('[data-testid="project-folder-trust-confirm"]').click();
+    const newProjectRow = `[data-project-name="Expert Project C"] [data-testid="${testId(TID_TASK_ITEM, detached!)}"]`;
+    await $(newProjectRow).waitForDisplayed();
+    expect(await $(attach).getText()).toContain("Expert Project C");
+    expect(await pane.getAttribute("data-session-id")).toBe(detached);
+    expect(await pane.getText()).toContain("expert-chat-reply");
     const boundPath = await $('[data-testid="workspace-path"]').getAttribute(
       "data-workspace-abs-path",
     );
@@ -176,9 +198,7 @@ describe("预置软件专家主会话", () => {
     await restartIntoWorkspacePreservingProfile(boundPath!);
     const loginAfterMove = $('[data-testid="enterprise-login-skip"]');
     const restoredPane = $('[data-testid="v4-session-pane-workspace-main"]');
-    const restoredRow = $(
-      `[data-project-name="Expert Project B"] [data-testid="${testId(TID_TASK_ITEM, detached!)}"]`,
-    );
+    const restoredRow = $(newProjectRow);
     await browser.waitUntil(
       async () => (await loginAfterMove.isClickable()) || (await $(directory).isClickable()),
       { timeout: 20000 },
@@ -191,7 +211,7 @@ describe("预置软件专家主会话", () => {
         (await restoredPane.getAttribute("data-session-id")) === detached &&
         (await restoredPane.getText()).includes("expert-chat-reply"),
     );
-    expect(await $(attach).getText()).toContain("Expert Project B");
+    expect(await $(attach).getText()).toContain("Expert Project C");
     await browser.saveScreenshot(
       join(process.env.ZCODE_E2E_ARTIFACT_DIR!, "expert-project-restored.png"),
     );

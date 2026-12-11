@@ -176,6 +176,56 @@ it("opens the complete form directly and creates a local project without folders
     ),
   );
 });
+it("retries the expert attachment with the saved project ID without creating a second project", async () => {
+  const { props, service, rerender } = await setup();
+  const attach = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("attachment failed"))
+    .mockResolvedValue(undefined);
+  rerender(
+    createElement(ProjectCreation, {
+      ...props,
+      key: "expert",
+      onCreateTask: undefined,
+      remoteService: undefined,
+      sessionTarget: { hostId: "local", attach },
+    } as never),
+  );
+  expect(screen.queryByTestId("virtual-project-device")).toBeNull();
+  fireEvent.click(screen.getByTestId("virtual-project-save"));
+  fireEvent.click(await screen.findByTestId("project-folder-trust-confirm"));
+  await screen.findByRole("alert");
+  expect(props.onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId("virtual-project-save"));
+  await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+  expect(service.saveProject).toHaveBeenCalledOnce();
+  expect(attach).toHaveBeenCalledTimes(2);
+  expect(attach.mock.calls[1][0]).toBe(attach.mock.calls[0][0]);
+});
+it("creates the project on the expert session's remote host before attaching it", async () => {
+  const hostId = "remote:server:source";
+  const { props, rerender, service, remoteService } = await setup(hostId);
+  const attach = vi.fn(async () => {
+    expect(remoteService.addEntry).toHaveBeenCalledOnce();
+  });
+  rerender(
+    createElement(ProjectCreation, {
+      ...props,
+      key: "remote-expert",
+      onCreateTask: undefined,
+      sessionTarget: { hostId, attach },
+    } as never),
+  );
+  expect(screen.queryByTestId("virtual-project-device")).toBeNull();
+  expect(screen.getByTestId("virtual-project-root-name").getAttribute("title")).toBe("/draft");
+  fireEvent.click(screen.getByTestId("virtual-project-save"));
+  fireEvent.click(await screen.findByTestId("project-folder-trust-confirm"));
+  await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+  expect(service.saveProject).toHaveBeenCalledWith(
+    expect.objectContaining({ hostId, roots: ["/draft"] }),
+  );
+  expect(attach).toHaveBeenCalledWith(expect.objectContaining({ hostId, id: "project" }));
+});
 it("selects the saved project only after directory refresh and preserves the draft group", async () => {
   const { props } = await setup();
   let finish!: () => void;
