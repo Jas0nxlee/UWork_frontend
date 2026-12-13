@@ -1,3 +1,4 @@
+import type { ISubagentsService } from "@zcode/services";
 import type { ZCodeProvider } from "@zcode/shared";
 import { useCallback, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -13,8 +14,10 @@ export function useSubagents(
   workspacePath: string | null,
   provider: ZCodeProvider,
   explicitWorkspaceIdentity?: string,
+  scoped?: { service: ISubagentsService; remoteSessionId?: string },
 ) {
-  const { subagentsService } = useServices();
+  const base = useServices();
+  const subagentsService = scoped?.service ?? base.subagentsService;
   const explicitIdentity = explicitWorkspaceIdentity?.trim() || undefined;
   const workspaceRpcTarget = useTabStore(
     useShallow((state) => {
@@ -48,7 +51,7 @@ export function useSubagents(
   const workspaceIdentity = explicitIdentity || workspaceRpcTarget.workspaceIdentity;
   const remoteSessionId = useResolvedRemoteWorkspaceSessionId(
     workspacePath,
-    workspaceRpcTarget.preferredRemoteSessionId,
+    scoped?.remoteSessionId ?? workspaceRpcTarget.preferredRemoteSessionId,
     workspaceIdentity,
     workspaceRpcTarget.remoteTarget,
   );
@@ -78,6 +81,7 @@ export function useSubagents(
     })),
   );
   const useLegacyContext =
+    !scoped &&
     workspacePath !== null &&
     legacyContext.workspacePath === workspacePath &&
     legacyContext.workspaceIdentity === (workspaceIdentity ?? null) &&

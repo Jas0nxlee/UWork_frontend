@@ -1,3 +1,4 @@
+import { isDirectAgentSession, titleFromInput } from "@zcode/shared";
 import { SessionEventType, traceContextToLogContext } from "../deps.js";
 import type {
   MessageId,
@@ -27,6 +28,35 @@ const GENERATED_TITLE_EXPECTED_SOURCES: readonly SessionTitleSource[] = [
   "generated",
 ];
 const MIN_GENERATED_TITLE_INPUT_CHARS = 10;
+
+/** 选择专家时标题已落库；只允许第一条可见提问替换默认标题。 */
+export async function nameEmptyExpertTopic(
+  this: AgentRuntimeInternal,
+  input: string,
+  messageID: MessageId,
+  traceContext: TraceContext,
+): Promise<void> {
+  if (!isDirectAgentSession(this.sessionId) || !input.trim()) return;
+  const previous = await this.sessionStore?.getSession(this.sessionId);
+  if (previous?.titleSource !== "default") return;
+  const title = titleFromInput(input);
+  const updated = await this.sessionStore?.updateSession({
+    id: this.sessionId,
+    title,
+    titleSource: "first_input",
+    titleMessageID: messageID,
+    expectedTitleSources: ["default"],
+  });
+  if (updated?.titleSource !== "first_input" || updated.titleMessageID !== messageID) return;
+  await this.appendEvent(
+    this.createEvent(
+      SessionEventType.SessionTitleUpdated,
+      { previousTitle: previous.title, source: "first_input", title, messageID },
+      traceContext,
+    ),
+    traceContext,
+  );
+}
 
 export function maybeStartSessionTitleGeneration(
   this: AgentRuntimeInternal,

@@ -1,3 +1,11 @@
+import { loadAgentKnowledge, loadPresetExpert } from "../session-execution/index.js";
+import {
+  customDirectAgentId,
+  publishedExpertForAgent,
+  PRESET_EXPERT_IDS,
+  publishedExpertProfile,
+  presetExpertForSession,
+} from "@zcode/shared";
 import { subagentProfilesFromSnapshot } from "../runtime-subagents/index.js";
 import {
   createCliSessionControlRuntime,
@@ -30,7 +38,9 @@ import { createNodeContextSourceAdapter } from "@zcode/adapters/context";
 import { createNodeSkillAdapter } from "@zcode/adapters/skills";
 import { createMcpAdapter } from "@zcode/adapters/mcp";
 import {
+  createToolRegistry,
   AgentRuntime,
+  type AgentRuntimeDeps,
   normalizeAgentProfiles,
   PermissionService,
   buildPluginReferenceCatalog,
@@ -72,6 +82,7 @@ import {
 } from "./app-config-options.js";
 import { getCliStorageRoot, getModelIoDir, projectIdFromDirectory } from "./paths.js";
 import {
+  isClosableSessionStore,
   asInputHistoryStore,
   asLocalSettingStore,
   openStartupSessionStore,
@@ -266,6 +277,35 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     });
     // 随 CLI 内置的技能包（dynamic-workflows 等）：不属于任何插件，用户无法停用或卸载。
     const bundledSkillRoots = resolveBundledSkillRoots({ cliStorageRoot, logger });
+    const expertId = presetExpertForSession(sessionId);
+    const loadExpert: NonNullable<AgentRuntimeDeps["loadPresetExpert"]> = (id, allowed, denied) =>
+      loadPresetExpert(id, bundledSkillRoots[0]?.path, allowed, denied);
+    const customKey = expertId && !PRESET_EXPERT_IDS.includes(expertId) ? expertId : undefined;
+    const resolveDirectProfile = (key: string, profiles: typeof zcodeSubagentProfiles) => {
+      // 目录以项目定义覆盖同名用户定义；历史会话不能借同名定义切换身份。
+      const name = decodeURIComponent(key.slice(key.indexOf("~") + 1));
+      const profile =
+        profiles.findLast((p) => p.name === name && p.source === "project") ??
+        profiles.findLast((p) => p.name === name && p.source === "user");
+      if (
+        !profile?.allowDirectChat ||
+        profile.source === "built-in" ||
+        customDirectAgentId(profile.source, profile.name) !== key ||
+        publishedExpertForAgent(profile.name)
+      ) {
+        throw new Error("此 Agent 已停用、移除或未允许直接对话。");
+      }
+      return profile;
+    };
+    const expert =
+      expertId && !customKey
+        ? await loadExpert(
+            expertId,
+            options.runtimeConfig?.toolAllowlist,
+            options.runtimeConfig?.toolDisallowlist,
+          )
+        : undefined;
+    const publishedProfiles = PRESET_EXPERT_IDS.map(publishedExpertProfile);
     const pluginTemplates = loadPluginAgentTemplates({ logger, plugins: pluginOutcome.plugins });
     const pluginSubagentProfiles =
       hostSubagentSnapshot?.kind === "built-in-fallback"
@@ -274,7 +314,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
             {
               logger,
               plugins: pluginOutcome.plugins,
-              reservedProfileNames: zcodeSubagentProfiles.map((profile) => profile.name),
+              reservedProfileNames: [...publishedProfiles, ...zcodeSubagentProfiles].map(
+                (profile) => profile.name,
+              ),
               modelSelectionOverrides:
                 zcodeSubagentProfileOutcome.pluginAgentModelSelectionOverrides,
             },
@@ -286,10 +328,22 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       workingDirectory,
     });
     // 用户目录已在 loader 前完成原地迁移；不能给项目/插件旧身份加内存兼容旁路。
-    const subagentProfiles = [...zcodeSubagentProfiles, ...pluginSubagentProfiles];
+    const subagentProfiles = [
+      ...zcodeSubagentProfiles,
+      ...pluginSubagentProfiles,
+      ...publishedProfiles,
+    ];
     const ownsSessionStore = options.sessionStore === undefined;
     const sessionStore =
       options.sessionStore ?? (await openStartupSessionStore(configResult, startupTimer));
+    if (customKey && !options.resume && !(await sessionStore.getSession(sessionId))) {
+      try {
+        resolveDirectProfile(customKey, zcodeSubagentProfiles);
+      } catch (error) {
+        if (ownsSessionStore && isClosableSessionStore(sessionStore)) sessionStore.close();
+        throw error;
+      }
+    }
     let sessionControl = options.sessionControl;
     let standaloneRootProvenance: "new-independent-root" | "unverified-history" =
       "unverified-history";
@@ -392,7 +446,21 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         workingDirectory,
         workspaceIdentity: options.runtimeConfig?.memory?.workspaceIdentity,
       });
-    const browserControlPort = options.browserControlPort;
+    if (expert) {
+      runtimeConfig.systemPrompt = expert.role;
+      runtimeConfig.toolAllowlist = expert.tools;
+      runtimeConfig.subagents = { enabled: false, profiles: [] };
+      runtimeConfig.mcp = { enabled: false, servers: {} };
+      configuredMcpServers = {};
+      runtimeConfig.dynamicWorkflowEnabled = false;
+      runtimeConfig.memory = { ...runtimeConfig.memory, enabled: false, extractionEnabled: false };
+      runtimeConfig.hooks = undefined;
+    }
+    if (customKey) {
+      runtimeConfig.subagents = { enabled: false, profiles: [] };
+      runtimeConfig.dynamicWorkflowEnabled = false;
+    }
+    const browserControlPort = expert || customKey ? undefined : options.browserControlPort;
     if (
       browserControlPort &&
       pluginRuntimeFeatures.browserUse === true &&
@@ -428,58 +496,60 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     });
     // Plugin 对话引用：身份 catalog 在 App（Session runtime）
     // 创建时冻结一次。冷恢复会重建 App，天然拿到新 catalog；已有 Session 不热加载新 Plugin。
-    const pluginReferenceCatalog = buildPluginReferenceCatalog(pluginOutcome.plugins);
+    const pluginReferenceCatalog = buildPluginReferenceCatalog(expert ? [] : pluginOutcome.plugins);
     runtimeConfig.pluginReferenceCatalog = pluginReferenceCatalog;
     let runtime: AgentRuntime | undefined;
     const cliDefaultSelection =
       options.modelSelectionMode === "cli-default"
         ? new CliDefaultSelection(runtimeConfig.modelSelection)
         : undefined;
-    const workspaceHookRuntimeSecurity = createWorkspaceHookRuntimeSecurity({
-      appVersion,
-      logger,
-      projectConfigPath: options.projectConfigPath,
-      policy: options.workspaceHookPolicy,
-      policyProvider: options.workspaceHookPolicyProvider,
-      reviewHost: options.workspaceHookReviewHost,
-      workspaceHookTrustEnabled: options.workspaceHookTrustEnabled,
-      runtimeRoot: configResult.sources.project.workspaceHookRuntimeRoot ?? {
-        // Fallback 只在 config-factory 未导出时生效（理论上不会发生）。
-        // 此处原本无条件按单层 runtimeConfig.hooks 重建 runtimeRoot，与
-        // config-factory 遍历 default/user/project/env/cli 全部层的推导不一致，
-        // 导致 review 快照与 toggle 重建的 bundleDigest 不同，
-        // 「审核中 toggle」被误报为 workspace_hooks_snapshot_mismatch。
-        enabled: runtimeConfig.hooks?.enabled === true,
-        timeoutMs: runtimeConfig.hooks?.timeoutMs ?? 60_000,
-        maxOutputBytes: runtimeConfig.hooks?.maxOutputBytes ?? 32_768,
-      },
-      sessionId,
-      snapshot: configResult.sources.project.workspaceHookSnapshot,
-      userConfigPath: configResult.sources.user.path,
-      workingDirectory,
-      ...(options.workspaceHookReviewHost
-        ? {
-            emitReviewEvent: async (event) => {
-              if (!runtime) throw new Error("UWork runtime is not initialized yet.");
-              await runtime.appendEvent(
-                createSessionEvent(event.type, sessionId, event.payload, {
-                  traceId: traceContext.traceId,
-                }),
-                traceContext,
-              );
-            },
-            emitAdmissionEvent: async (event) => {
-              if (!runtime) throw new Error("UWork runtime is not initialized yet.");
-              await runtime.appendEvent(
-                createSessionEvent(event.type, sessionId, event.payload, {
-                  traceId: traceContext.traceId,
-                }),
-                traceContext,
-              );
-            },
-          }
-        : {}),
-    });
+    const workspaceHookRuntimeSecurity = expert
+      ? undefined
+      : createWorkspaceHookRuntimeSecurity({
+          appVersion,
+          logger,
+          projectConfigPath: options.projectConfigPath,
+          policy: options.workspaceHookPolicy,
+          policyProvider: options.workspaceHookPolicyProvider,
+          reviewHost: options.workspaceHookReviewHost,
+          workspaceHookTrustEnabled: options.workspaceHookTrustEnabled,
+          runtimeRoot: configResult.sources.project.workspaceHookRuntimeRoot ?? {
+            // Fallback 只在 config-factory 未导出时生效（理论上不会发生）。
+            // 此处原本无条件按单层 runtimeConfig.hooks 重建 runtimeRoot，与
+            // config-factory 遍历 default/user/project/env/cli 全部层的推导不一致，
+            // 导致 review 快照与 toggle 重建的 bundleDigest 不同，
+            // 「审核中 toggle」被误报为 workspace_hooks_snapshot_mismatch。
+            enabled: runtimeConfig.hooks?.enabled === true,
+            timeoutMs: runtimeConfig.hooks?.timeoutMs ?? 60_000,
+            maxOutputBytes: runtimeConfig.hooks?.maxOutputBytes ?? 32_768,
+          },
+          sessionId,
+          snapshot: configResult.sources.project.workspaceHookSnapshot,
+          userConfigPath: configResult.sources.user.path,
+          workingDirectory,
+          ...(options.workspaceHookReviewHost
+            ? {
+                emitReviewEvent: async (event) => {
+                  if (!runtime) throw new Error("UWork runtime is not initialized yet.");
+                  await runtime.appendEvent(
+                    createSessionEvent(event.type, sessionId, event.payload, {
+                      traceId: traceContext.traceId,
+                    }),
+                    traceContext,
+                  );
+                },
+                emitAdmissionEvent: async (event) => {
+                  if (!runtime) throw new Error("UWork runtime is not initialized yet.");
+                  await runtime.appendEvent(
+                    createSessionEvent(event.type, sessionId, event.payload, {
+                      traceId: traceContext.traceId,
+                    }),
+                    traceContext,
+                  );
+                },
+              }
+            : {}),
+        });
     const permissionService = new PermissionService({
       allowedTools: new Set(configResult.config.permission.allowedTools),
       autoApproveHighRisk: configResult.config.permission.autoApproveHighRisk,
@@ -513,22 +583,23 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       startupTimer,
       storageRoot,
     });
-    const mcpPort =
-      options.mcpPort ??
-      (runtimeConfig.mcp?.enabled === false
-        ? undefined
-        : (options.mcpPortFactory?.({ workingDirectory }) ??
-          createMcpAdapter({
-            clientVersion: appVersion,
-            env: options.env,
-            logger,
-            network: {
-              httpProxy: configResult.config.network.httpProxy,
-              noProxy: configResult.config.network.noProxy,
-              caCertFile: configResult.config.network.caCertFile,
-            },
-            workingDirectory,
-          })));
+    const mcpPort = expert
+      ? undefined
+      : (options.mcpPort ??
+        (runtimeConfig.mcp?.enabled === false
+          ? undefined
+          : (options.mcpPortFactory?.({ workingDirectory }) ??
+            createMcpAdapter({
+              clientVersion: appVersion,
+              env: options.env,
+              logger,
+              network: {
+                httpProxy: configResult.config.network.httpProxy,
+                noProxy: configResult.config.network.noProxy,
+                caCertFile: configResult.config.network.caCertFile,
+              },
+              workingDirectory,
+            }))));
     const ownsMcpPort = options.mcpPort === undefined && mcpPort !== undefined;
     const executionPort =
       options.executionPort ??
@@ -742,7 +813,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
     // 会静默丢掉持久化的运行路径（详见 dynamic-workflow-run-service.ts 的文件头）。
     const dynamicWorkflowJournal = resolveDynamicWorkflowJournalStore(sessionStore, logger);
     const dynamicWorkflowRunPort =
-      dynamicWorkflowJournal === undefined
+      expert || dynamicWorkflowJournal === undefined
         ? undefined
         : createDynamicWorkflowRunService({
             concurrency: workflowConcurrencyGovernor,
@@ -904,7 +975,32 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       currentSelection: () => getRuntime().getSessionModelSelection(),
     });
     runtime = new AgentRuntime(sessionId, runtimeConfig, {
-      ...(options.readSubagentRuntimeConfig
+      ...(expert ? { toolRegistry: expert.registry } : { loadPresetExpert: loadExpert }),
+      loadAgentKnowledge: async (profile) => {
+        const registry = createToolRegistry();
+        const entry = await loadAgentKnowledge(profile);
+        if (entry) registry.register(entry);
+        return registry;
+      },
+      ...(customKey
+        ? {
+            loadDirectAgent: async (
+              input: Parameters<NonNullable<AgentRuntimeDeps["loadDirectAgent"]>>[0],
+            ) => {
+              const current = options.readSubagentRuntimeConfig
+                ? subagentProfilesFromSnapshot(await options.readSubagentRuntimeConfig(input))
+                : await loadZCodeAgentProfiles({
+                    logger,
+                    storageRoot,
+                    workingDirectory,
+                    additionalDirectories: options.additionalDirectories,
+                  });
+              const profile = resolveDirectProfile(customKey, current.profiles);
+              return { profile, knowledge: await loadAgentKnowledge(profile) };
+            },
+          }
+        : {}),
+      ...(!expert && options.readSubagentRuntimeConfig
         ? {
             loadAgentDefinitions: async (input) => {
               const snapshot = await options.readSubagentRuntimeConfig!(input);
@@ -916,7 +1012,9 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                       {
                         logger,
                         plugins: pluginOutcome.plugins,
-                        reservedProfileNames: parsed.profiles.map((profile) => profile.name),
+                        reservedProfileNames: [...publishedProfiles, ...parsed.profiles].map(
+                          (profile) => profile.name,
+                        ),
                         modelSelectionOverrides: parsed.pluginAgentModelSelectionOverrides,
                       },
                       pluginTemplates,
@@ -927,6 +1025,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
                     ...(options.runtimeConfig?.subagents?.profiles ?? []),
                     ...parsed.profiles,
                     ...pluginProfiles,
+                    ...publishedProfiles,
                   ],
                   {
                     builtInModelSelectionOverrides: {
@@ -955,10 +1054,12 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       imageProcessorPort,
       pdfDocumentPort,
       artifactStore,
-      contextSourcePort:
-        options.contextSourcePort ?? createNodeContextSourceAdapter({ env: options.env }),
-      skillPort:
-        configResult.config.features.skill && configResult.config.skills.enabled
+      contextSourcePort: expert
+        ? undefined
+        : (options.contextSourcePort ?? createNodeContextSourceAdapter({ env: options.env })),
+      skillPort: expert
+        ? expert.skillPort
+        : configResult.config.features.skill && configResult.config.skills.enabled
           ? (options.skillPort ??
             createNodeSkillAdapter({
               additionalDirectories: options.additionalDirectories,
@@ -1013,6 +1114,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       cliDefaultSelection,
       artifactStore,
       customCommandPromptResolver: async (text, resolverOptions) => {
+        if (expert) return undefined;
         const builtin = resolveZCodeBuiltinPromptCommandInvocation(text, {
           // 动态工作流灰度关闭时内置 `/workflow` 不得展开（DWG-03）。目录侧已经把它从 `/` 面板
           // 剔除，但用户仍可手打命令名，两条路径必须给出同一个结论。独立 CLI 的 TUI 与 headless
@@ -1053,29 +1155,41 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       sessionId,
       traceContext,
     });
-    const workflowFacade = createWorkflowFacade({
-      agentTelemetry: modelTelemetry.agentExecution,
-      appOptions: options,
-      appVersion,
-      artifactStore,
-      cliStorageRoot,
-      configResult,
-      eventSink: options.eventSink,
-      imageProcessorPort,
-      pdfDocumentPort,
-      logger,
-      mcpPort,
-      modelFactory,
-      permissionService,
-      prepareUserExecutionBoundary,
-      runtime,
-      runtimeConfig,
-      sessionId,
-      sessionStore,
-      storageRoot,
-      traceContext,
-      workingDirectory,
-    });
+    const unsupportedExpertWorkflow = async (): Promise<never> => {
+      throw new Error("Workflow execution is unavailable in a preset expert chat");
+    };
+    const workflowFacade = expert
+      ? {
+          expertWorkflowStatus: unsupportedExpertWorkflow,
+          listExpertWorkflows: unsupportedExpertWorkflow,
+          readExpertWorkflowEvents: unsupportedExpertWorkflow,
+          resumeExpertWorkflow: unsupportedExpertWorkflow,
+          stopExpertWorkflow: unsupportedExpertWorkflow,
+          runExpertWorkflow: unsupportedExpertWorkflow,
+        }
+      : createWorkflowFacade({
+          agentTelemetry: modelTelemetry.agentExecution,
+          appOptions: options,
+          appVersion,
+          artifactStore,
+          cliStorageRoot,
+          configResult,
+          eventSink: options.eventSink,
+          imageProcessorPort,
+          pdfDocumentPort,
+          logger,
+          mcpPort,
+          modelFactory,
+          permissionService,
+          prepareUserExecutionBoundary,
+          runtime,
+          runtimeConfig,
+          sessionId,
+          sessionStore,
+          storageRoot,
+          traceContext,
+          workingDirectory,
+        });
     const sessionFacade = createSessionFacade({
       cliDefaultSelection,
       // App 关闭时停下本会话拥有的 dwf run：
@@ -1356,7 +1470,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         }
       },
       ...workflowFacade,
-      ...scriptWorkflowFacade,
+      ...(expert ? {} : scriptWorkflowFacade),
       // dwf 事件日志的读面。**可选能力**：journal 不可用时 run service 整个不构造，
       // 这个方法随之缺席，v4 网关据此回结构化的能力不支持错误——「没有事件」与
       // 「这个会话没有这个能力」必须能被 renderer 区分。

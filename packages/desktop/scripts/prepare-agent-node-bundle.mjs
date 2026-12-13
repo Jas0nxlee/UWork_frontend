@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import catalog from "../../shared/src/published-subagents/catalog.generated.json" with { type: "json" };
 
 // 桌面打包态的 agent 运行时资产：把 agent 的 JS bundle（zcode.cjs）放进 bundled-agents/<platform>/glm，
 // 由 app 内置的 Electron Node runtime（ELECTRON_RUN_AS_NODE）执行，替代以前随包内置的独立 Node 二进制。
@@ -309,6 +310,10 @@ const bundledSkillPack = {
     "skills/dynamic-workflows/SKILL.md",
     "skills/dynamic-workflows/patterns.md",
     "skills/dynamic-workflows/examples.md",
+    ...catalog.flatMap(({ id, files }) =>
+      ["AGENT.md", ...Object.keys(files)].map((path) => `skills/preset-resources/${id}/${path}`),
+    ),
+    "skills/preset-resources/software/verification-before-completion/LICENSE",
   ],
   stagedPath: "packages/bundled-skills",
   topLevelPaths: ["README.md", "skills"],

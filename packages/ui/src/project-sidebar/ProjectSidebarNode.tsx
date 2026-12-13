@@ -1,3 +1,4 @@
+import { moveTaskToProject } from "./move-task-to-project.js";
 import { memo } from "react";
 import { shallow } from "zustand/shallow";
 import { Plug } from "lucide-react";
@@ -13,7 +14,7 @@ import { ProjectNode } from "@/project-sidebar/ProjectNode.js";
 import type { ProjectNodeProps } from "@/project-sidebar/ProjectNodeContent.js";
 import { projectSourceServerId } from "@/project-sidebar/view.js";
 import { useTabStoreApi } from "@/store/TabStoreProvider.js";
-import { useConfirmDialog } from "@/hooks/useConfirmDialog.js";
+import { useConfirmProjectAttachment } from "./useConfirmProjectAttachment.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { toast } from "@/components/ui/toast.js";
@@ -70,7 +71,7 @@ export const ProjectSidebarNode = memo(
     ...display
   }: Props) {
     const { intl } = useZCodeIntl();
-    const confirm = useConfirmDialog();
+    const confirmAttachment = useConfirmProjectAttachment();
     const tabStore = useTabStoreApi();
     const msg = (id: string) => intl.formatMessage({ id: `project.${id}` });
     const sourceServerId = projectSourceServerId(project);
@@ -154,23 +155,10 @@ export const ProjectSidebarNode = memo(
         onMove={(task) =>
           runProjectAction(async () => {
             if (!service) return;
-            try {
-              await service.moveTask({ task, projectId: project.id, hostId: project.hostId });
-            } catch (cause) {
-              if (
-                project.hostId !== "local" ||
-                !String(cause).includes("project.root-confirmation-required")
-              )
-                throw cause;
-              if (!(await confirm({ title: msg("addFolder"), description: task.workspacePath })))
-                return;
-              await service.moveTask({
-                task,
-                projectId: project.id,
-                hostId: project.hostId,
-                addMissingRoot: true,
-              });
-            }
+            const moved = await moveTaskToProject(service, task, project, () =>
+              confirmAttachment(project.name),
+            );
+            if (!moved) return;
             await refresh();
           })
         }

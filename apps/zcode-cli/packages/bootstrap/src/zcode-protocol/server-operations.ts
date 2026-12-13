@@ -1,4 +1,5 @@
 import {
+  presetExpertForSession,
   isAuxiliarySessionKind,
   isReadonlyAgentSessionKind,
   OFF_PEAK_EXECUTION_TOOL_DENYLIST,
@@ -1284,6 +1285,9 @@ async function createSessionWithProjection<T>(
 ): Promise<T> {
   const params = parseParams(zcodeSessionCreateParamsSchema, rawParams);
   const sessionId = (params.sessionId ?? createSessionId()) as SessionId;
+  if (presetExpertForSession(sessionId) !== params.presetExpertId) {
+    throw new ProtocolRequestError(-32602, "Invalid preset expert binding");
+  }
   const claims = (context.sessionCreationIds ??= new Set<string>());
   // Host 预留只决定身份与归属，不能覆盖 CLI 已有/软删/正在创建的会话。
   // 在任何 await 前占用 ID，防止 native 与 V4 并发 materialize 同一 runtime。
@@ -1374,6 +1378,11 @@ async function materializeCreatedSession<T>(
         });
       }
     });
+    if (params.presetExpertId) {
+      await record.app.runtime.ensureSessionPersistedForExternalActivity("", {
+        traceContext: record.traceContext,
+      });
+    }
     if (params.importedHistory) {
       // 历史导入过去只写 legacy snapshot，taskId 不是真实 protocol sessionId，
       // setModel/sendPrompt 会打到不存在的 runtime。这里在创建期把历史写入 sessionStore 并 resume，
@@ -1522,10 +1531,7 @@ export async function activateSessionForResume(
   session = await repairLegacyRemoteSessionWorkspaceForResume(context, session);
   // 冷恢复：身份（workspaceKey）取 Host 请求，执行路径取持久化的会话 cwd（创建后不变，I2）。
   // 受管 worktree 会话的 Host workspace 是项目主目录，沿用请求路径会让会话在主目录中恢复执行。
-  const workspace = resolveResumeWorkspaceRef(
-    params.workspace,
-    session,
-  );
+  const workspace = resolveResumeWorkspaceRef(params.workspace, session);
   let persistedMessages =
     options.persistedMessages ?? (await readPersistedSessionMessages(context, params.sessionId));
   const mode = derivePersistedSessionMode(persistedMessages);
@@ -2968,7 +2974,11 @@ export async function ensureSessionReady(
   if (active) {
     if (
       params.workspace &&
-      !(await workspaceOwnsSessionDirectory(context, params.workspace, active.workspace.workspacePath))
+      !(await workspaceOwnsSessionDirectory(
+        context,
+        params.workspace,
+        active.workspace.workspacePath,
+      ))
     ) {
       throw new ProtocolRequestError(-32602, "workspace does not own this session");
     }

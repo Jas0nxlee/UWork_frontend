@@ -1,4 +1,5 @@
 import {
+  createPresetExpertSessionId,
   isAuxiliarySessionKind,
   ProjectAccessTokenTransientError,
   ZCODE_PROVIDER_PROJECT_TOKEN_NETWORK_ERROR,
@@ -710,6 +711,7 @@ function buildSessionCreateParams(
 ) {
   return {
     sessionId: params.sessionId,
+    ...(params.presetExpertId ? { presetExpertId: params.presetExpertId } : {}),
     additionalDirectories: params.additionalDirectories,
     workspace: buildWorkspaceRef(params),
     parentSessionId: params.parentSessionId,
@@ -4024,6 +4026,13 @@ export function createZCodeAgentService(
     },
 
     async createSession(params: ZCodeAgentCreateSessionParams) {
+      if (params.presetExpertId) {
+        params = {
+          ...params,
+          sessionId: createPresetExpertSessionId(params.presetExpertId, randomUUID()),
+          persistence: "immediate",
+        };
+      }
       if (options?.prepareSessionCreation) {
         const sessionId = params.sessionId ?? `session_${randomUUID()}`;
         const directories = await options.prepareSessionCreation({

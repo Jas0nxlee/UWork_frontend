@@ -11,7 +11,7 @@ import {
   createSubagentConfigScope,
   type SubagentFileChanges,
   type SubagentConfigLoadContext,
-} from "#src/subagents/subagentConfigScope.js";
+} from "./scope.js";
 
 const logger = createServiceLogger("subagentRuntimeConfig");
 const INITIAL_LOAD_WAIT_MS = 5000;
@@ -50,8 +50,24 @@ async function loadDocuments(
     changes && previous
       ? new Map(previous)
       : new Map<string, ReturnType<typeof parseAgentProfileFromMarkdown>>();
-  const updates =
-    changes ?? new Map((await listDocuments(root)).map((path) => [path, "read" as const]));
+  const updates: SubagentFileChanges = changes
+    ? new Map(changes)
+    : new Map((await listDocuments(root)).map((path) => [path, "read"]));
+  if (changes && previous) {
+    // 仅修改大小写时，文件监听可能只报告新拼写，旧拼写仍能读到同一份内容。
+    // 仅在拼写冲突时核对目录项，兼容区分大小写的卷上确实共存的两个文件。
+    const affected = new Set(changes.keys());
+    const spellings = new Set([...affected].map((path) => path.toLowerCase()));
+    for (const path of previous.keys()) {
+      if (spellings.has(path.toLowerCase())) affected.add(path);
+    }
+    if (affected.size > spellings.size) {
+      const present = new Set(await listDocuments(root));
+      for (const path of affected) {
+        if (!present.has(path)) updates.set(path, "remove");
+      }
+    }
+  }
   await Promise.all(
     [...updates].map(async ([path, action]) => {
       if (action === "remove") {
@@ -161,7 +177,31 @@ export function createSubagentRuntimeConfigCache(reader: ConfigReader) {
     }
     assertActive();
   }
+  const documentScopes = () => [...(user ? [user.scope] : []), ...workspaces.values()];
   return {
+    isDirectChatFile(path: string) {
+      return documentScopes().some(
+        (scope) => scope.value?.get(resolve(path))?.profile?.allowDirectChat,
+      );
+    },
+    isDirectChatUser(name: string) {
+      return (
+        user?.scope.value &&
+        profiles(user.scope.value).some(
+          (profile) => profile.allowDirectChat && profile.name.toLowerCase() === name.toLowerCase(),
+        )
+      );
+    },
+    async publishDirectChatWrite(changes: SubagentFileChanges) {
+      // 目录从磁盘立即列出新定义，运行时只读已发布快照。设置写入完成后将相同路径
+      // 投递给既有 scope，并等待该批次发布，避免直聊首轮或撤销后的下一轮读到旧权限。
+      const scopes = [...documentScopes(), ...(state ? [state.scope] : [])];
+      for (const scope of scopes) scope.queueCommittedFiles(changes);
+      while (scopes.some((scope) => scope.busy)) {
+        await Promise.all(scopes.filter((scope) => scope.busy).map((scope) => scope.settle()));
+      }
+      publish();
+    },
     async prepare(workspace?: Workspace) {
       assertActive();
       const initializing: Scope<unknown>[] = [];

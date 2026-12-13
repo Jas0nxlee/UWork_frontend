@@ -1,3 +1,4 @@
+import "../../../../../scripts/generate-published-agents.mjs";
 import { chmod, readFile, rm } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

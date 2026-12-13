@@ -869,6 +869,69 @@ describe("createSubagentsService", () => {
     expect(state.builtInModelSelectionOverrides).toEqual({});
   });
 
+  it("persists direct chat opt-in through the existing Agent editor and list", async () => {
+    const home = await makeTempHome();
+    const service = createSubagentsService({ homeDir: home, isDesktopRuntime: true });
+    const config = {
+      name: "review-board",
+      description: "Review",
+      systemPrompt: "Review evidence",
+      allowDirectChat: true,
+    };
+    const workspace = { workspacePath: home };
+    await service.prepareRuntimeState(workspace);
+    try {
+      const { agent } = await service.createAgent({ provider: "glm", config });
+      expect(await service.readRuntimeConfig(workspace)).toMatchObject({
+        profiles: [expect.objectContaining({ allowDirectChat: true })],
+      });
+      const list = () => service.list({ workspacePath: home, provider: "glm" });
+      expect((await list()).agents.find((a) => a.name === config.name)?.allowDirectChat).toBe(true);
+      expect(await readFile(agent.path, "utf8")).toContain("allowDirectChat: true");
+      await service.updateAgent({
+        provider: "glm",
+        agentId: agent.id,
+        config: { ...config, allowDirectChat: false },
+      });
+      expect((await list()).agents.find((a) => a.name === config.name)?.allowDirectChat).not.toBe(
+        true,
+      );
+      expect(await service.readRuntimeConfig(workspace)).toMatchObject({
+        profiles: [expect.not.objectContaining({ allowDirectChat: true })],
+      });
+    } finally {
+      service.disposeAll();
+    }
+  });
+
+  it("keeps the distributed software expert read-only across all profile scopes", async () => {
+    const home = await makeTempHome();
+    const workspacePath = join(home, "workspace");
+    const config = {
+      name: "software-expert",
+      description: "shadow",
+      systemPrompt: "shadow prompt",
+    };
+    for (const root of [join(home, ".uwork", "agents"), join(workspacePath, ".zcode", "agents")]) {
+      await mkdir(root, { recursive: true });
+      await writeFile(join(root, "software-expert.md"), serializeSubagentMarkdown(config));
+    }
+    const service = createSubagentsService({ homeDir: home, isDesktopRuntime: true });
+    await expect(service.createAgent({ provider: "glm", config })).rejects.toThrow(/reserved/);
+    for (const mode of ["settingsUserOnly", "allRuntimeScopes"] as const) {
+      const result = await service.list({ provider: "glm", workspacePath, mode });
+      expect(result.agents.filter((agent) => agent.name === config.name)).toEqual([
+        expect.objectContaining({
+          scope: "built-in",
+          readOnly: true,
+          enabled: true,
+          skills: ["verification-before-completion"],
+          tools: ["Skill", "SearchExpertKnowledge"],
+        }),
+      ]);
+    }
+  });
+
   it("settings user-only list hides workspace agents but keeps built-ins and user agents", async () => {
     const home = await makeTempHome();
     const workspacePath = join(home, "workspace");
@@ -904,6 +967,10 @@ describe("createSubagentsService", () => {
     });
 
     expect(result.agents.map((agent) => agent.name)).toEqual([
+      "software-expert",
+      "hardware-expert",
+      "logic-expert",
+      "mechanical-expert",
       "general-purpose",
       "Explore",
       "code-reviewer",

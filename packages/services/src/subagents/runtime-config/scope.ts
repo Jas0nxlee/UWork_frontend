@@ -302,6 +302,10 @@ export function createSubagentConfigScope<T>(options: {
   });
   return {
     ready,
+    queueCommittedFiles(changes: SubagentFileChanges) {
+      for (const [path, action] of changes)
+        changed(action === "remove" ? "unlink" : "change", path);
+    },
     async settle() {
       await ready;
       await binding;

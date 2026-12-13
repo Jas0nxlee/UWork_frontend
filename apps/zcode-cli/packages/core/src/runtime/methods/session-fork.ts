@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { isHighspeedProviderId, resolveExecutionState, type ExecutionState } from "@zcode/shared";
+import {
+  inheritPresetExpertSessionId,
+  isHighspeedProviderId,
+  resolveExecutionState,
+  type ExecutionState,
+} from "@zcode/shared";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
 import {
   createModelId,
@@ -628,6 +633,13 @@ function withoutSelectionSideChatGoalBoundary(message: MessageWithParts): Messag
   };
 }
 
+function forkSessionId(parent: SessionId, reserved?: SessionId): SessionId {
+  const child = inheritPresetExpertSessionId(parent, reserved ?? createSessionId()) as SessionId;
+  if (reserved && reserved !== child)
+    throw stableForkError("Fork reservation is missing the expert binding");
+  return child;
+}
+
 async function commitAtomicConversationFork(
   runtime: AgentRuntimeInternal,
   options: {
@@ -652,7 +664,7 @@ async function commitAtomicConversationFork(
   if (!store?.commitForkBundle) {
     throw stableForkError("Stable fork requires commitForkBundle");
   }
-  const childSessionId = options.forkedSessionId ?? createSessionId();
+  const childSessionId = forkSessionId(runtime.sessionId, options.forkedSessionId);
   const kind = options.kind ?? "fork";
   const currentExecutionState = readRuntimeExecutionState(runtime);
   const historicalInfo = [...options.messages]
@@ -931,7 +943,7 @@ export async function createForkedSession(
     });
   }
 
-  const forkedSessionId = options.forkedSessionId ?? createSessionId();
+  const forkedSessionId = forkSessionId(runtime.sessionId, options.forkedSessionId);
   const input = buildForkedSessionInput(runtime, options.parentSession, forkedSessionId);
   // legacy workspace fork 兼容分支。V4 stable/compact-edit 入口直接构建完整 bundle，
   // 不得经过这里的 child-only metadata 原语，否则会重新引入逐条补写窗口。

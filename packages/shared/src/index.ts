@@ -354,6 +354,7 @@ export { bashOutputDisplaySchema } from "./bash-output-display.js";
 export * from "./subagent-runtime-config.js";
 
 export * from "./subagent-profile.js";
+export * from "./published-subagents/contract.js";
 export { parseAgentProfileFromMarkdown } from "./subagent-profile-parser.js";
 
 export * from "./local-ttft/contract.js";

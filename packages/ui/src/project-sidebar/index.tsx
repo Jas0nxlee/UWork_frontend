@@ -24,6 +24,7 @@ export {
   ProjectDirectoryProvider,
   useOptionalProjectDirectory,
 } from "@/project-sidebar/ProjectDirectoryProvider.js";
+export { ExpertProjectMenu } from "./ExpertProjectMenu.js";
 export { ProjectComposerMenu } from "@/project-sidebar/ProjectComposerMenu.js";
 import { useProjectTaskNavigation } from "@/project-sidebar/useProjectTaskNavigation.js";
 import { useProjectFileTree } from "@/project-sidebar/useProjectFileTree.js";

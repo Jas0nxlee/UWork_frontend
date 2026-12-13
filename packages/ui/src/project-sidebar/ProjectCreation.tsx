@@ -27,6 +27,7 @@ export function ProjectCreation({
   workspacePath,
   workspaceIdentity,
   onCreateTask,
+  sessionTarget,
   projects,
   directory,
   service,
@@ -39,17 +40,22 @@ export function ProjectCreation({
 }: {
   workspacePath: string;
   workspaceIdentity?: string;
-  onCreateTask: ProjectSidebarProps["onCreateTask"];
   projects: VirtualProject[];
   directory: RemoteProjectDirectory;
   service: IProjectService;
-  remoteService: IRemoteProjectService;
+  remoteService?: IRemoteProjectService;
   defaultDeviceId?: string;
   allowDeviceManagement?: boolean;
   onOpenRemoteWorkspace?: ProjectSidebarProps["onOpenRemoteWorkspace"];
   onClose(): void;
   onSaved(): Promise<void>;
-}) {
+} & (
+  | { onCreateTask: ProjectSidebarProps["onCreateTask"]; sessionTarget?: never }
+  | {
+      onCreateTask?: never;
+      sessionTarget: { hostId: string; attach(project: VirtualProject): Promise<void> };
+    }
+)) {
   // Root 的动作 controller 没有装配 projection；设备全集必须直接订阅同一个 Source 服务。
   const management = useOptionalBaseWorkspaceServices()?.sourceServerManagementService;
   const { snapshot } = useSourceServerManagementSnapshot(management);
@@ -114,6 +120,7 @@ export function ProjectCreation({
       }));
   const prepareHost = async (hostId: string, isCurrent = () => active.current) => {
     if (hostId === "local") return;
+    if (!remoteService) throw new Error("project.connection-unavailable");
     const current = (await remoteService.readDirectory()).hosts.find((host) => host.id === hostId);
     if (!active.current || !isCurrent()) throw new Error("project.creation-cancelled");
     const previous = admittedHosts.current.get(hostId);
@@ -144,7 +151,7 @@ export function ProjectCreation({
     if (!active.current) return;
     if (project.hostId !== "local") {
       const host = admittedHosts.current.get(project.hostId);
-      if (!host) throw new Error("remote-project.host-removed");
+      if (!host || !remoteService) throw new Error("remote-project.host-removed");
       await remoteService.addEntry({
         hostId: project.hostId,
         expectedMembershipId: host.membershipId,
@@ -154,6 +161,12 @@ export function ProjectCreation({
       sidebar?.preferences.prepend(project);
     }
     await onSaved();
+    if (!active.current) return;
+    // 专家话题已落盘。保存后移动原会话，不能复用创建草稿的导航回调。
+    if (sessionTarget) {
+      await sessionTarget.attach(project);
+      return;
+    }
     const draft = useZCodeSessionStore
       .getState()
       .getWorkspaceState(workspacePath, workspaceIdentity);
@@ -213,6 +226,7 @@ export function ProjectCreation({
         }
       });
     }
+    if (!remoteService) return false;
     const host = await remoteService.connectHost(device.id);
     if (!active.current) return false;
     admittedHosts.current.set(host.id, host);
@@ -224,7 +238,19 @@ export function ProjectCreation({
         project={null}
         projects={projects}
         service={service}
-        devices={devices}
+        devices={sessionTarget ? undefined : devices}
+        initialRoots={sessionTarget?.hostId === "local" ? [workspacePath] : undefined}
+        fixedFolder={
+          sessionTarget && sessionTarget.hostId !== "local"
+            ? {
+                hostId: sessionTarget.hostId,
+                path: workspacePath,
+                deviceLabel:
+                  devices.find((device) => device.id === sessionTarget.hostId)?.label ??
+                  sessionTarget.hostId,
+              }
+            : undefined
+        }
         defaultDeviceId={defaultDeviceId}
         onClose={onClose}
         onSaved={saved}

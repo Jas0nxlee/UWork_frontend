@@ -168,3 +168,20 @@ describe("project-sidebar read contract", () => {
     ]);
   });
 });
+
+describe("preset expert history", () => {
+  it("selects the latest active topic for the exact project, workspace identity and expert", async () => {
+    const { latestExpertTopic } = await import("./expert-topics.js");
+    const id = (n: number) => `session_preset.software.${n}`;
+    const tasks = [
+      task(id(1), "one", 1),
+      task(id(2), "one", 4),
+      task(id(3), "two", 9),
+      { ...task(id(4), "one", 8), archived: true },
+      { ...task(id(5), "one", 7), workspaceIdentity: "remote:b" },
+      task("old-session", "one", 10),
+    ];
+    expect(latestExpertTopic(tasks, "/same", "one", "software")?.taskId).toBe(id(2));
+    expect(latestExpertTopic(tasks, "remote:b", "one", "software")?.taskId).toBe(id(5));
+  });
+});

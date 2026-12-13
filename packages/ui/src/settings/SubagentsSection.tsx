@@ -333,6 +333,7 @@ export function createSubagentFormInitialState(
 function createSubagentFormInitialStateKey(initial?: AgentSummary): string {
   return JSON.stringify({
     id: initial?.id ?? null,
+    allowDirectChat: initial?.allowDirectChat === true,
     ...createSubagentFormInitialState(initial),
   });
 }
@@ -488,7 +489,7 @@ function AgentListRow({
   onEdit: (agent: AgentSummary) => void;
   onToggle: (agent: AgentSummary, enabled: boolean) => void;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale } = useZCodeIntl();
   const editable = isEditableUserAgent(agent);
   const showEnabledToggle = supportsEnabledToggle(agent);
   const rowEditable = editable && !isOperating;
@@ -508,9 +509,10 @@ function AgentListRow({
     ? intl.formatMessage({ id: "settings.subagents.tools.all" })
     : intl.formatMessage({ id: "settings.subagents.toolsCount" }, { count: String(toolCount) });
   const displayName =
-    agent.source === "plugin" && agent.name.includes(":")
+    (locale === "en-US" ? agent.displayNameEn : agent.displayName) ??
+    (agent.source === "plugin" && agent.name.includes(":")
       ? agent.name.slice(agent.name.indexOf(":") + 1)
-      : agent.name;
+      : agent.name);
 
   return (
     <div
@@ -873,6 +875,7 @@ function SubagentForm({
   const [color, setColor] = useState<AgentColor>(initialFormState.color);
   const [model, setModel] = useState(initialFormState.model);
   const [thoughtLevel, setThoughtLevel] = useState(initialFormState.thoughtLevel);
+  const [allowDirectChat, setAllowDirectChat] = useState(initial?.allowDirectChat === true);
   const [injectAgentsMd, setInjectAgentsMd] = useState(initialFormState.injectAgentsMd);
   const [inheritAllTools, setInheritAllTools] = useState(initialFormState.inheritAllTools);
   const [selectedTools, setSelectedTools] = useState<string[]>(initialFormState.selectedTools);
@@ -961,6 +964,7 @@ function SubagentForm({
     setColor(nextInitialState.color);
     setModel(nextInitialState.model);
     setThoughtLevel(nextInitialState.thoughtLevel);
+    setAllowDirectChat(initial?.allowDirectChat === true);
     setInjectAgentsMd(nextInitialState.injectAgentsMd);
     setInheritAllTools(nextInitialState.inheritAllTools);
     setSelectedTools(nextInitialState.selectedTools);
@@ -1066,6 +1070,8 @@ function SubagentForm({
         ? undefined
         : mergeTools(selectedTools, initialFormState.preservedTools),
       disallowedTools: initial?.disallowedTools,
+      allowDirectChat,
+      knowledge: initial?.knowledge,
       skills: initial?.skills,
       permissionMode: initial?.permissionMode,
       ...(initial?.maxTurns ? { maxTurns: initial.maxTurns } : {}),
@@ -1266,6 +1272,15 @@ function SubagentForm({
         {promptError ? <p className="text-ui-base text-destructive">{promptError}</p> : null}
       </div>
 
+      <label className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5">
+        {intl.formatMessage({ id: "settings.subagents.form.allowDirectChat" })}
+        <Switch
+          checked={allowDirectChat}
+          onCheckedChange={setAllowDirectChat}
+          data-testid="subagent-allow-direct-chat"
+          aria-label={intl.formatMessage({ id: "settings.subagents.form.allowDirectChat" })}
+        />
+      </label>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5">
         <p className="min-w-0 text-ui-base font-medium text-foreground">
           {intl.formatMessage({

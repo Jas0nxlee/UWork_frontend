@@ -1,4 +1,4 @@
-import { useOptionalProjectDirectory } from "@/project-sidebar/index.js";
+import { ExpertProjectMenu, useOptionalProjectDirectory } from "@/project-sidebar/index.js";
 import { resolveWorkspaceRemoteSessionId } from "@/lib/workspaceServiceResolver.js";
 import { RemoteConnectionStateIcon } from "@/remote-connection/RemoteConnectionStateIcon.js";
 import { useRemoteProjectPresentationFacts } from "@/hooks/RemoteProjectPresentationContext.js";
@@ -11,6 +11,7 @@ import { WorkspaceContextPath } from "@/WorkspaceHeaderSections/WorkspaceContext
 import { WorkspaceLastActivity } from "@/WorkspaceHeaderSections/WorkspaceLastActivity.js";
 /* eslint-disable max-lines -- Header 标题区当前同时承载 task 菜单、路径上下文和 workspace 级状态提示，先保持单文件收口，避免菜单链路迁移时再引入回归。 */
 import {
+  isDirectAgentSession,
   parseRemoteWorkspaceIdentity,
   remoteHostIdFromWorkspaceIdentity,
   type RemoteTarget,
@@ -536,6 +537,18 @@ export function WorkspaceHeaderTitleSection({
           </Button>
         </ControlHintTooltip>
       ) : null}
+      {!isDraftNewTask &&
+        !readOnlyReason &&
+        !isWebRemoteControl &&
+        activeTaskId &&
+        isDirectAgentSession(activeTaskId) && (
+          <ExpertProjectMenu
+            key={JSON.stringify([workspaceIdentity?.trim() || workspaceAbsPath, activeTaskId])}
+            workspacePath={workspaceAbsPath}
+            workspaceIdentity={workspaceIdentity}
+            taskId={activeTaskId}
+          />
+        )}
       {!isDraftNewTask ? (
       <h1
         data-testid={TID_WORKSPACE_TITLE}

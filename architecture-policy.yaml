@@ -171,6 +171,7 @@ modules:
       - packages/ui/src/project-sidebar/remote-project-connection.ts
       - packages/ui/src/project-sidebar/useSavedWorkflowProjectOptions.ts
       - packages/ui/src/project-sidebar/RemoteProjectMenu.tsx
+      - packages/ui/src/project-sidebar/PresetExpertNavigation.tsx
       - packages/ui/src/project-sidebar/WorkspaceDragOverlay.tsx
       - packages/ui/src/project-sidebar/useRemoteProjectConnectionPresentation.ts
       - packages/ui/src/project-sidebar/OfflineRemoteProjectRows.tsx
@@ -433,6 +434,7 @@ modules:
     roots:
       - apps/zcode-cli/packages/bootstrap/src/session-execution
       - apps/zcode-cli/packages/bootstrap/tests/session-execution
+      - apps/zcode-cli/packages/core/src/runtime/methods/direct-agent.ts
     managed: true
     requires:
       - shared
@@ -440,6 +442,7 @@ modules:
     publicEntrypoints:
       - apps/zcode-cli/packages/bootstrap/src/session-execution/index.ts
       - apps/zcode-cli/packages/bootstrap/src/session-execution/contract.ts
+      - apps/zcode-cli/packages/core/src/runtime/methods/direct-agent.ts
     layers:
       app: .
     owner: conversation
@@ -480,7 +483,7 @@ modules:
       - packages/desktop/src/main/web-remote-relay/contract.ts
       - packages/desktop/src/main/desktopMobileRemoteControlConfig.ts
     layers:
-      contract: [contract.ts, contracts]
+      contract: [ contract.ts, contracts ]
       adapters: .
     owner: remote
     layerOrder:
@@ -970,6 +973,77 @@ modules:
       app: app
     layerOrder: [ contract, domain, app, adapters ]
     owner: model-provider
+  # managed-worktree-tasks：由 architecture:adopt 登记
+  - id: managed-worktree-tasks
+    roots:
+      - packages/services/src/managed-worktree-tasks
+    managed: true
+    requires:
+      - managed-worktree-repo
+      - managed-worktree-shared
+      - project-storage
+      - rpc
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/managed-worktree-tasks/index.ts
+      - packages/services/src/managed-worktree-tasks/contract.ts
+    layers:
+      app: .
+
+  # published-subagents：由 architecture:adopt 登记
+  - id: published-subagents
+    roots:
+      - packages/shared/src/published-subagents
+      - packages/shared/src/subagent-profile-parser.ts
+      - packages/shared/src/subagent-profile.ts
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/shared/src/published-subagents/contract.ts
+      - packages/shared/src/subagent-profile-parser.ts
+      - packages/shared/src/subagent-profile.ts
+    layers:
+      domain: .
+  - id: host-subagent-runtime-config
+    roots:
+      - packages/services/src/subagents/runtime-config
+    managed: true
+    requires:
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/subagents/runtime-config/contract.ts
+    layers:
+      app: .
+    owner: agent
+  # managed-worktree-shared：由 architecture:adopt 登记
+  - id: managed-worktree-shared
+    roots:
+      - packages/shared/src/managed-worktree
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/shared/src/managed-worktree/index.ts
+      - packages/shared/src/managed-worktree/contract.ts
+    layers:
+      app: .
+  # managed-worktree-repo：由 architecture:adopt 登记
+  - id: managed-worktree-repo
+    roots:
+      - packages/services/src/git/managed-worktree
+    managed: true
+    requires:
+      - managed-worktree-shared
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/git/managed-worktree/index.ts
+      - packages/services/src/git/managed-worktree/contract.ts
+    layers:
+      adapters: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

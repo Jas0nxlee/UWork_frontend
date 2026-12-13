@@ -4,6 +4,7 @@ import { basename, isAbsolute, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   generateTraceId,
+  indexedExpertTopicTitle,
   isRemoteWorkspaceIdentity,
   resolveWorkspaceKey,
   ZCODE_AGENT_PROVIDER,
@@ -172,7 +173,12 @@ function readTasks(db: DatabaseSync): ProjectTask[] {
             : isRemoteWorkspaceIdentity(String(row.workspace_key))
               ? String(row.workspace_key)
               : undefined,
-        title: String(row.title_overridden === 1 ? row.title : (row.cli_title ?? "")),
+        title: indexedExpertTopicTitle(
+          String(row.task_id),
+          String(row.title_overridden === 1 ? row.title : (row.cli_title ?? "")),
+          row.title_overridden === 1 || row.cli_title_source === "custom",
+          Number(row.cli_created_at),
+        ),
         titleOverridden: row.title_overridden === 1 || row.cli_title_source === "custom",
         createdAt: Number(row.cli_created_at),
         updatedAt: Number(row.cli_updated_at),

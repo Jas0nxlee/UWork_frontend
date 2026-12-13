@@ -2,6 +2,7 @@ import { Blocks, CalendarClock } from "lucide-react";
 import { TID_AUTOMATIONS_OPEN } from "@zcode/shared/test-ids";
 import type { ProjectSidebarProps } from "@/project-sidebar/contract.js";
 import { Button } from "@/components/ui/button.js";
+import { ExpertPicker } from "./ExpertPicker.js";
 import { NewTaskButtonGroup } from "@/NewTaskButtonGroup.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { WebRemoteControlDeviceHeader } from "@/web-remote-control/WebRemoteControlDeviceHeader.js";
@@ -13,6 +14,11 @@ export function ProjectSidebarNavigation({
 }: {
   props: Pick<
     ProjectSidebarProps,
+    | "workspacePath"
+    | "workspaceIdentity"
+    | "workspaceRemoteSessionId"
+    | "onSelectTask"
+    | "isDesktop"
     | "isWebRemoteControl"
     | "onOpenAutomations"
     | "automationsActive"
@@ -58,6 +64,9 @@ export function ProjectSidebarNavigation({
         <Blocks className="size-4" />
         {intl.formatMessage({ id: "workspace.openPluginsSettings" })}
       </Button>
+      {props.isDesktop && !props.isWebRemoteControl && props.workspacePath && (
+        <ExpertPicker {...props} />
+      )}
     </div>
   );
 }

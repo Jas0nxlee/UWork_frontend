@@ -1,3 +1,4 @@
+import catalog from "../../../../../packages/shared/src/published-subagents/catalog.generated.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -16,6 +17,10 @@ export const bundledSkillPackRequiredPaths = [
   "skills/dynamic-workflows/SKILL.md",
   "skills/dynamic-workflows/patterns.md",
   "skills/dynamic-workflows/examples.md",
+  ...catalog.flatMap(({ id, files }) =>
+    ["AGENT.md", ...Object.keys(files)].map((path) => `skills/preset-resources/${id}/${path}`),
+  ),
+  "skills/preset-resources/software/verification-before-completion/LICENSE",
 ];
 
 export const collectSeaBundledSkillAssets = async ({ root, stagingDirectory }) => {

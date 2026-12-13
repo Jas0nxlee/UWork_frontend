@@ -1,3 +1,9 @@
+import {
+  isDirectAgentKey,
+  publishedSubagents,
+  PRESET_EXPERT_IDS,
+  type PresetExpertId,
+} from "../published-subagents/contract.js";
 import { requestVerificationReasons } from "../request-security-edition/verification-policy.js";
 import { zcodeProtocolTraceSchema } from "./trace.js";
 export * from "../app-control/contract.js";
@@ -2028,8 +2034,84 @@ export type ZCodeSessionSubagentsResult = z.infer<typeof zcodeSessionSubagentsRe
 /** 服务端 feature key 的取值域在协议里的 zod 形态（packages/shared/src/dynamic-workflow-feature.ts）。 */
 export const zcodeDynamicWorkflowModeSchema = z.enum(DYNAMIC_WORKFLOW_MODES);
 
+/** Published main-session profiles. The reserved ID travels through existing history and resume paths. */
+export { PRESET_EXPERT_IDS, type PresetExpertId };
+const presetExpertIdSchema = z
+  .string()
+  .min(1)
+  .refine(isDirectAgentKey, "Unknown direct-chat Agent");
+const expertSessionPrefix = "session_preset.";
+
+export function isDirectAgentSession(sessionId: string): boolean {
+  return sessionId.startsWith(expertSessionPrefix);
+}
+
+export function isTopicOfPresetExpert(sessionId: string, expert: PresetExpertId): boolean {
+  return sessionId.startsWith(`${expertSessionPrefix}${expert}.`);
+}
+
+export function createPresetExpertSessionId(expert: PresetExpertId, nonce: string): string {
+  return `${expertSessionPrefix}${presetExpertIdSchema.parse(expert)}.${nonce}`;
+}
+
+export function presetExpertForSession(sessionId: string): PresetExpertId | undefined {
+  if (!sessionId.startsWith(expertSessionPrefix)) return undefined;
+  const fields = sessionId.slice(expertSessionPrefix.length).split(".");
+  if (fields.length !== 2 || !fields[1]) throw new Error("Invalid preset expert session ID");
+  return presetExpertIdSchema.parse(fields[0]);
+}
+
+export function titleFromInput(input: string): string {
+  const compact = input.trim().replace(/\s+/g, " ");
+  if (!compact) return "Untitled session";
+  return compact.length <= 60 ? compact : `${compact.slice(0, 57)}...`;
+}
+
+export function emptyExpertTopicTitle(
+  sessionId: string,
+  created: number,
+  language?: string,
+): string | undefined {
+  let key: string | undefined;
+  try {
+    key = presetExpertForSession(sessionId);
+  } catch {
+    // 历史库可能包含已下架的定义，此时不能猜测身份或中断其他会话的迁移。
+    return undefined;
+  }
+  if (!key) return undefined;
+  const profile = publishedSubagents[key];
+  const label = profile
+    ? ((language?.startsWith("en") ? profile.displayNameEn : profile.displayName) ??
+      profile.profile.name)
+    : decodeURIComponent(key.slice(key.indexOf("~") + 1));
+  const date = new Date(created);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${label} · ${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/** 未连接的工作区可能仍缓存升级前的占位名；只读投影不触发 CLI 或改写手动标题。 */
+export function indexedExpertTopicTitle(
+  sessionId: string,
+  title: string,
+  overridden: boolean,
+  created: number,
+): string {
+  if (overridden || title !== "Untitled session" || !created) return title;
+  return emptyExpertTopicTitle(sessionId, created) ?? title;
+}
+
+/** Branches which copy a transcript must keep its published resource binding. */
+export function inheritPresetExpertSessionId(parentId: string | null, candidate: string): string {
+  const expert = parentId ? presetExpertForSession(parentId) : undefined;
+  const reserved = presetExpertForSession(candidate);
+  if (reserved && reserved !== expert) throw new Error("Invalid fork expert binding");
+  return expert && !reserved ? createPresetExpertSessionId(expert, candidate) : candidate;
+}
+
 export const zcodeSessionCreateParamsSchema = z
   .object({
+    presetExpertId: presetExpertIdSchema.optional(),
     additionalDirectories: z.array(nonEmptyString).max(256).optional(),
     sessionId: nonEmptyString.optional(),
     workspace: zcodeWorkspaceRefSchema,

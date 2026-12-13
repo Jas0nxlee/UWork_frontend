@@ -19,7 +19,8 @@ import type {
   TurnInputIntentMetadata,
   UserInputAutoResolutionUpdatedPayload,
 } from "../deps.js";
-import { titleFromInput, slugify, projectIdFromDirectory } from "../helpers/index.js";
+import { emptyExpertTopicTitle, titleFromInput } from "@zcode/shared";
+import { slugify, projectIdFromDirectory } from "../helpers/index.js";
 import type { AgentRuntimeInternal } from "../internal.js";
 import { buildPersistedConversationInputIntent } from "./input-intent-persistence.js";
 import { recordToolUsageFromEvent } from "./usage-observability.js";
@@ -613,7 +614,11 @@ async function persistSession(
     // session.path/directory，导致本地 workspacePath 的末尾 `/` 丢失。冷恢复随后按精确
     // workspaceKey 查 provider registry 时就会落到另一个身份。持久化必须保留协议入口路径。
     const persistedWorkspacePath = this.config.workspacePath ?? directory;
-    const title = titleFromInput(input);
+    // 专家选择器提前持久化空会话；空输入不能占用首条真实提问的标题来源。
+    const expertTitle =
+      !input.trim() && emptyExpertTopicTitle(this.sessionId, startedAt, this.config.language);
+    const title = expertTitle || titleFromInput(input);
+    const titleSource = expertTitle ? "default" : "first_input";
     const workspaceIdentity = this.config.memory?.workspaceIdentity?.trim();
     await this.sessionStore.createSession({
       id: this.sessionId,
@@ -628,7 +633,8 @@ async function persistSession(
       directory: persistedWorkspacePath,
       path: persistedWorkspacePath,
       title,
-      titleSource: "first_input",
+      titleSource,
+      ...(expertTitle ? { time: { created: startedAt } } : {}),
       version: this.appVersion,
       permission: {
         mode: this.config.mode ?? "build",
@@ -666,7 +672,7 @@ async function persistSession(
         SessionEventType.SessionTitleUpdated,
         {
           previousTitle: "",
-          source: "first_input",
+          source: titleSource,
           title,
         },
         traceContext,

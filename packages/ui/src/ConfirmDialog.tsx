@@ -141,14 +141,14 @@ export function ConfirmDialogHost() {
           displayedRequest?.compact && "top-[44%] min-h-[161px] gap-4 sm:max-w-[400px]",
         )}
       >
-        <DialogHeader className="gap-2">
+        <DialogHeader className="min-w-0 gap-2">
           <DialogTitle className="text-ui-lg font-semibold text-foreground">
             {displayedRequest?.title}
           </DialogTitle>
           {displayedRequest?.description ? (
             <DialogDescription
               className={cn(
-                "whitespace-pre-line pt-0.5 text-ui-base leading-6 text-foreground-subtle",
+                "wrap-anywhere whitespace-pre-line pt-0.5 text-ui-base leading-6 text-foreground-subtle",
                 isAutomationConfirmation && AUTOMATION_CONFIRM_DIALOG_DESCRIPTION_CLASS,
               )}
             >

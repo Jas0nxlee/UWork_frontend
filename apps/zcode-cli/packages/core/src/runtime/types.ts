@@ -341,6 +341,11 @@ export interface AgentRuntimeDeps {
   getAgentDefinitions?: GetAgentDefinitions;
   /** 新父上下文读取一次；子执行不得继承此加载器。 */
   loadAgentDefinitions?: LoadAgentDefinitions;
+  loadAgentKnowledge?: (profile: AgentProfile) => Promise<ToolRegistry>;
+  loadDirectAgent?: (input: Parameters<LoadAgentDefinitions>[0]) => Promise<{
+    profile: AgentProfile;
+    knowledge?: import("../tool/types.js").ToolEntry;
+  }>;
   agentTelemetry?: AgentExecutionTelemetryPort;
   agentTelemetryCausation?: AgentTelemetryCausation;
   agentTelemetryCausationMode?: "child" | "linked_root";
@@ -356,6 +361,17 @@ export interface AgentRuntimeDeps {
   permissionService?: PermissionService;
   permissionBroker?: PermissionBrokerPort;
   toolScheduler?: ToolScheduler;
+  /** Resolves the immutable bundled assets for a delegated expert at dispatch time. */
+  loadPresetExpert?: (
+    id: import("@zcode/shared").PresetExpertId,
+    allowed?: readonly string[],
+    denied?: readonly string[],
+  ) => Promise<{
+    role: string;
+    tools: readonly string[];
+    registry: ToolRegistry;
+    skillPort: SkillPort;
+  }>;
   toolRegistry?: ToolRegistry;
   toolExecutor?: ToolExecutor;
   hookRunner?: HookRunner;
