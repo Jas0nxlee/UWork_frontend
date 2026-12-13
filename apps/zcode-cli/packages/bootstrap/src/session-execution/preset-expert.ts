@@ -20,8 +20,15 @@ async function verifiedText(path: string, expected: string): Promise<string> {
   return text;
 }
 
-const searchInput = z.object({ query: z.string().trim().min(1).max(256) }).strict();
+const searchInput = z
+  .object({
+    query: z.string().trim().min(1).max(256).describe(
+      "One literal identifier or continuous phrase from the document. Use the user's exact identifier first.",
+    ),
+  })
+  .strict();
 const toolName = "SearchExpertKnowledge";
+const maxResultLines = 24;
 
 export async function loadPresetExpert(
   id: PresetExpertId,
@@ -70,7 +77,7 @@ export async function loadPresetExpert(
       lines: (await verifiedText(join(root, file), sha256)).split("\n"),
     })),
   );
-  const { search, entry } = knowledgeTool(documents);
+  const { search, entry } = knowledgeTool(documents, "published");
   const registry = createToolRegistry();
   const tools = (publishedExpertProfile(id).tools ?? []).filter(
     (name) => (!allowlist || allowlist.includes(name)) && !disallowlist?.includes(name),
@@ -79,15 +86,35 @@ export async function loadPresetExpert(
   return { role: profile.profile.systemPrompt, registry, skillPort, search, tools };
 }
 
-function knowledgeTool(documents: { file: string; lines: string[] }[]) {
+function knowledgeTool(
+  documents: { file: string; lines: string[] }[],
+  source: "published" | "custom",
+) {
   function search(input: unknown): string {
     const query = searchInput.parse(input).query.toLowerCase();
-    const hits = documents.flatMap(({ file, lines }) =>
-      lines.flatMap((line, index) =>
-        line.toLowerCase().includes(query) ? [`${file}:${index + 1} ${line}`] : [],
-      ),
-    );
-    return hits.slice(0, 24).join("\n") || "No matching lines in the bound documents.";
+    const hits: string[] = [];
+    const contextual: string[] = [];
+    for (const { file, lines } of documents) {
+      const cite = (line: string, index: number) => `${file}:${index + 1} ${line}`;
+      const before = hits.length;
+      for (const [index, line] of lines.entries()) {
+        if (!line.toLowerCase().includes(query)) continue;
+        hits.push(cite(line, index));
+        if (hits.length === maxResultLines) return hits.join("\n");
+      }
+      if (hits.length === before) continue;
+      // 只返回关键词所在行会漏掉相邻的验收条件和时序表。短篇随包文档保留完整上下文，
+      // 多文档合计超限时优先保留实际命中行，避免前一篇的上下文挤掉后续命中。
+      if (source === "published" && lines.length <= maxResultLines) {
+        lines.forEach((line, index) => {
+          if (line.trim()) contextual.push(cite(line, index));
+        });
+      } else {
+        contextual.push(...hits.slice(before));
+      }
+    }
+    if (!hits.length) return "No matching lines in the bound documents. Try one exact identifier.";
+    return (contextual.length <= maxResultLines ? contextual : hits).join("\n");
   }
 
   const entry: ToolEntry = {
@@ -95,7 +122,7 @@ function knowledgeTool(documents: { file: string; lines: string[] }[]) {
     metadata: {
       name: toolName,
       description:
-        "Find literal text in this expert's bound knowledge base. Results include document names and line numbers.",
+        "Find a single literal identifier or phrase in this expert's bound knowledge base. Do not combine keywords. Results include document names and line numbers. Stop once the evidence answers the question.",
       readOnly: true,
       destructive: false,
       concurrentSafe: true,
@@ -150,5 +177,5 @@ export async function loadAgentKnowledge(profile: AgentProfile): Promise<ToolEnt
       return { file, lines: (await readFile(path, "utf8")).split(/\r?\n/u) };
     }),
   );
-  return knowledgeTool(documents).entry;
+  return knowledgeTool(documents, "custom").entry;
 }

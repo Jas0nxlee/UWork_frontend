@@ -95,6 +95,45 @@ async function fixture() {
 }
 
 describe("Host incremental subagent snapshots", () => {
+  it("drops stale filename spellings even when a case rename only produces a new-file event", async () => {
+    const f = await fixture();
+    const oldPath = join(f.userRoot, "Researcher.MD");
+    const currentPath = join(f.userRoot, "researcher.md");
+    await writeFile(oldPath, markdown("researcher", "old"));
+    await f.cache.prepare(f.workspace);
+    await rename(oldPath, currentPath);
+    await writeFile(currentPath, markdown("researcher", "new"));
+    f.emit(currentPath, "add");
+    await until(async () =>
+      expect(await f.read()).toMatchObject({
+        profiles: [{ name: "researcher", path: currentPath, systemPrompt: "new" }],
+      }),
+    );
+    await rm(currentPath);
+    f.emit(currentPath, "unlink");
+    await until(async () => expect(await f.read()).toMatchObject({ profiles: [] }));
+  });
+
+  it("keeps both spellings if the directory contains two distinct Agent definitions", async ({
+    skip,
+  }) => {
+    const f = await fixture();
+    const first = join(f.userRoot, "Review.md");
+    const second = join(f.userRoot, "review.md");
+    await writeFile(first, markdown("primary"));
+    if (await fs.stat(second).catch(() => undefined)) skip("Requires a case-sensitive filesystem");
+    await f.cache.prepare(f.workspace);
+    await writeFile(second, markdown("secondary"));
+    f.emit(second, "add");
+    await until(async () => {
+      const snapshot = await f.read();
+      expect(snapshot.kind === "ready" && snapshot.profiles.map((p) => p.name).sort()).toEqual([
+        "primary",
+        "secondary",
+      ]);
+    });
+  });
+
   it("keeps the filesystem root observable when the configuration directory does not exist", async () => {
     // 使用当前平台的真实根路径，但 mock watcher，避免写入盘符根目录或监听整个文件系统。
     const volumeRoot = parse(resolve(tmpdir())).root;

@@ -50,8 +50,24 @@ async function loadDocuments(
     changes && previous
       ? new Map(previous)
       : new Map<string, ReturnType<typeof parseAgentProfileFromMarkdown>>();
-  const updates =
-    changes ?? new Map((await listDocuments(root)).map((path) => [path, "read" as const]));
+  const updates: SubagentFileChanges = changes
+    ? new Map(changes)
+    : new Map((await listDocuments(root)).map((path) => [path, "read"]));
+  if (changes && previous) {
+    // 仅修改大小写时，文件监听可能只报告新拼写，旧拼写仍能读到同一份内容。
+    // 仅在拼写冲突时核对目录项，兼容区分大小写的卷上确实共存的两个文件。
+    const affected = new Set(changes.keys());
+    const spellings = new Set([...affected].map((path) => path.toLowerCase()));
+    for (const path of previous.keys()) {
+      if (spellings.has(path.toLowerCase())) affected.add(path);
+    }
+    if (affected.size > spellings.size) {
+      const present = new Set(await listDocuments(root));
+      for (const path of affected) {
+        if (!present.has(path)) updates.set(path, "remove");
+      }
+    }
+  }
   await Promise.all(
     [...updates].map(async ([path, action]) => {
       if (action === "remove") {

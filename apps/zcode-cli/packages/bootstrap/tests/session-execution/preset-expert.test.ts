@@ -37,6 +37,11 @@ describe("distributed main-session expert", () => {
       expert.skillPort.loadSkill({ ...request, name: "dynamic-workflows" }),
     ).rejects.toThrow();
     expect(expert.search({ query: "verify:pre-push" })).toContain("pre-push-hook.md:");
+    const common = expert.search({ query: "e" }).split("\n");
+    expect(common).toHaveLength(24);
+    expect(common.every((line) => line.slice(line.indexOf(" ")).toLowerCase().includes("e"))).toBe(
+      true,
+    );
     expect(() => expert.search({ query: "test", path: "/tmp" })).toThrow();
     expect(expert.registry.get("Bash")).toBeUndefined();
   });
@@ -48,6 +53,19 @@ describe("distributed main-session expert", () => {
     const expert = await loadPresetExpert(id, root);
     expect(expert.search({ query })).toContain("No matching lines");
     await expect(expert.skillPort.loadSkill({ name, workingDirectory: root, roots: [] })).rejects.toThrow("Unbound");
+  });
+  it("keeps the acceptance criteria and timing rows with their published reference", async () => {
+    const mechanical = await loadPresetExpert("mechanical", root);
+    const fit = mechanical.search({ query: "GAP_A" });
+    expect(fit).toContain("enclosure-fit.md:5 GAP_A");
+    expect(fit).toContain("enclosure-fit.md:6 本例装配要求总间隙至少 0.6 mm");
+    expect(fit).not.toContain("stream-interface.md");
+    const logic = await loadPresetExpert("logic", root);
+    const timing = logic.search({ query: "FRAME_ACCEPT" });
+    expect(timing).toContain("stream-interface.md:9 | 2 | 1 | 1 | 0 | A | 0 |");
+    expect(timing).toContain("stream-interface.md:11 | 4 | 1 | 1 | 1 | B | 2 |");
+    expect(timing.split("\n").length).toBeLessThanOrEqual(24);
+    expect(logic.search({ query: "GAP_A" })).not.toContain("stream-interface.md");
   });
   it("intersects the published tools with the parent allowlist and denies", async () => {
     const expert = await loadPresetExpert("software", root, ["Skill", "Bash"]);
