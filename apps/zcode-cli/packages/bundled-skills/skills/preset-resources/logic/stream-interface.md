@@ -10,4 +10,5 @@ FRAME_ACCEPT 是本例的接收事件。在时钟上升沿，rst_n、valid、rea
 | 3 | rst_n=1, valid=1, ready=1 | A | 1 |
 | 4 | rst_n=1, valid=1, ready=1 | B | 2 |
 
+FRAME_ACCEPT 预期接收序列为第 3 拍接收 A、第 4 拍接收 B，共 2 次。第 2 拍 ready=0，发送端保持 A 等待接收。
 本表是原创仿真激励及期望值，实际 RTL 的结果需要由波形或计数断言核验。

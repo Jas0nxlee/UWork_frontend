@@ -53,7 +53,9 @@ describe("distributed main-session expert", () => {
   ] as const)("%s rejects other disciplines' resources", async (id, name, query) => {
     const expert = await loadPresetExpert(id, root);
     expect(expert.search({ query })).toContain("No matching lines");
-    await expect(expert.skillPort.loadSkill({ name, workingDirectory: root, roots: [] })).rejects.toThrow("Unbound");
+    await expect(
+      expert.skillPort.loadSkill({ name, workingDirectory: root, roots: [] }),
+    ).rejects.toThrow("Unbound");
   });
   it("keeps the acceptance criteria and timing rows with their published reference", async () => {
     const mechanical = await loadPresetExpert("mechanical", root);
@@ -68,6 +70,10 @@ describe("distributed main-session expert", () => {
     expect(timing).toContain("stream-interface.md:9 | 2 | rst_n=1, valid=1, ready=0 | A | 0 |");
     expect(timing).toContain("stream-interface.md:10 | 3 | rst_n=1, valid=1, ready=1 | A | 1 |");
     expect(timing).toContain("stream-interface.md:11 | 4 | rst_n=1, valid=1, ready=1 | B | 2 |");
+    // 只核对首个握手会漏掉连续传输的末拍，按表中三信号同高的行复算完整期望序列。
+    const received = [...timing.matchAll(/\| (\d+) \| rst_n=1, valid=1, ready=1 \| (\w+) \|/g)];
+    const events = received.map(([, edge, data]) => `第 ${edge} 拍接收 ${data}`);
+    expect(timing).toContain(`预期接收序列为${events.join("、")}，共 ${events.length} 次`);
     expect(timing.split("\n").length).toBeLessThanOrEqual(24);
     expect(logic.search({ query: "GAP_A" })).not.toContain("stream-interface.md");
   });
@@ -146,95 +152,118 @@ describe("distributed main-session expert", () => {
 });
 
 it.each([
-  ["software", "软件专家", "verification-before-completion", "The Iron Law", "verify:pre-push", "pre-push-hook.md"],
+  [
+    "software",
+    "软件专家",
+    "verification-before-completion",
+    "The Iron Law",
+    "verify:pre-push",
+    "pre-push-hook.md",
+  ],
   ["hardware", "硬件专家", "board-interface-review", "核对电平范围", "J2.3", "sensor-board.md"],
-  ["logic", "逻辑专家", "rtl-handshake-review", "列出采样沿", "FRAME_ACCEPT", "stream-interface.md"],
+  [
+    "logic",
+    "逻辑专家",
+    "rtl-handshake-review",
+    "列出采样沿",
+    "FRAME_ACCEPT",
+    "stream-interface.md",
+  ],
   ["mechanical", "结构专家", "assembly-fit-review", "列出尺寸链", "GAP_A", "enclosure-fit.md"],
-] as const)("%s executes its bound tools and restores its transcript", async (expertId, label, skill, skillText, query, document) => {
-  const id = createPresetExpertSessionId(expertId, "123");
-  const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
-  const dir = await mkdtemp(resolve(tmpdir(), "preset-expert-test-"));
-  const requests: import("@zcode/contracts").ModelRequest[] = [];
-  const modelSelection = {
-    providerId: "zai",
-    modelId: "glm-4.6",
-    options: { reasoningLevel: "low" },
-  };
-  const start = (sessionId: string, resume = false) =>
-    createRegistryBackedTestApp({
-      env: { ZCODE_STORAGE_DIR: dir },
-      skipUserConfig: true,
-      resume,
-      sessionId: sessionId as import("@zcode/contracts").SessionId,
-      runtimeConfig: { workingDirectory: dir, modelSelection, modelStreaming: "on", mode: "yolo" },
-      modelExecutor: {
-        async generateText() {
-          return { text: "done", finishReason: "stop", usage: {} };
+] as const)(
+  "%s executes its bound tools and restores its transcript",
+  async (expertId, label, skill, skillText, query, document) => {
+    const id = createPresetExpertSessionId(expertId, "123");
+    const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
+    const dir = await mkdtemp(resolve(tmpdir(), "preset-expert-test-"));
+    const requests: import("@zcode/contracts").ModelRequest[] = [];
+    const modelSelection = {
+      providerId: "zai",
+      modelId: "glm-4.6",
+      options: { reasoningLevel: "low" },
+    };
+    const start = (sessionId: string, resume = false) =>
+      createRegistryBackedTestApp({
+        env: { ZCODE_STORAGE_DIR: dir },
+        skipUserConfig: true,
+        resume,
+        sessionId: sessionId as import("@zcode/contracts").SessionId,
+        runtimeConfig: {
+          workingDirectory: dir,
+          modelSelection,
+          modelStreaming: "on",
+          mode: "yolo",
         },
-        async *streamText(request) {
-          requests.push(request);
-          if (requests.length === 1) {
-            yield {
-              type: "tool_call",
-              toolCall: {
-                id: "bound-search",
-                name: "SearchExpertKnowledge",
-                input: { query },
-              },
-            };
-            yield {
-              type: "tool_call",
-              toolCall: {
-                id: "bound-skill",
-                name: "Skill",
-                input: { skill },
-              },
-            };
-            yield { type: "finish", finishReason: "tool-calls", usage: {} };
-            return;
-          }
-          yield { type: "text_delta", text: "done" };
-          yield { type: "finish", finishReason: "stop", usage: {} };
+        modelExecutor: {
+          async generateText() {
+            return { text: "done", finishReason: "stop", usage: {} };
+          },
+          async *streamText(request) {
+            requests.push(request);
+            if (requests.length === 1) {
+              yield {
+                type: "tool_call",
+                toolCall: {
+                  id: "bound-search",
+                  name: "SearchExpertKnowledge",
+                  input: { query },
+                },
+              };
+              yield {
+                type: "tool_call",
+                toolCall: {
+                  id: "bound-skill",
+                  name: "Skill",
+                  input: { skill },
+                },
+              };
+              yield { type: "finish", finishReason: "tool-calls", usage: {} };
+              return;
+            }
+            yield { type: "text_delta", text: "done" };
+            yield { type: "finish", finishReason: "stop", usage: {} };
+          },
         },
-      },
-    });
-  let app = await start(id);
-  try {
-    await app.submitPrompt("E2E_PRESET_EXPERT");
-    const first = requests[0]!;
-    expect(JSON.stringify(first.messages.filter((message) => message.role === "system"))).toContain(
-      `你是${label}`,
-    );
-    expect(first.tools?.map((tool) => tool.name).sort()).toEqual([
-      "SearchExpertKnowledge",
-      "Skill",
-    ]);
-    const results = JSON.stringify(
-      requests.at(-1)?.messages.filter((message) => message.role === "tool"),
-    );
-    expect(results).toContain(`${document}:`);
-    expect(results).toContain(skillText);
-    await app.close();
-    app = await start(id, true);
-    await app.resume();
-    expect(JSON.stringify(await app.loadSessionTranscript())).toContain("E2E_PRESET_EXPERT");
-    await app.submitPrompt("E2E_PRESET_CONTINUE");
-    expect(JSON.stringify(requests.at(-1)?.messages)).toContain(`你是${label}`);
-    expect(
-      app.runtime
-        .getTools()
-        .map((tool) => tool.name)
-        .sort(),
-    ).toEqual(["SearchExpertKnowledge", "Skill"]);
-    await app.close();
-    app = await start("ordinary-session");
-    expect(app.runtime.getTools().some((tool) => tool.name === "Bash")).toBe(true);
-    expect(app.runtime.getToolRegistry().get("SearchExpertKnowledge")).toBeUndefined();
-  } finally {
-    await app.close();
-    await rm(dir, { recursive: true, force: true });
-  }
-}, 30000);
+      });
+    let app = await start(id);
+    try {
+      await app.submitPrompt("E2E_PRESET_EXPERT");
+      const first = requests[0]!;
+      expect(
+        JSON.stringify(first.messages.filter((message) => message.role === "system")),
+      ).toContain(`你是${label}`);
+      expect(first.tools?.map((tool) => tool.name).sort()).toEqual([
+        "SearchExpertKnowledge",
+        "Skill",
+      ]);
+      const results = JSON.stringify(
+        requests.at(-1)?.messages.filter((message) => message.role === "tool"),
+      );
+      expect(results).toContain(`${document}:`);
+      expect(results).toContain(skillText);
+      await app.close();
+      app = await start(id, true);
+      await app.resume();
+      expect(JSON.stringify(await app.loadSessionTranscript())).toContain("E2E_PRESET_EXPERT");
+      await app.submitPrompt("E2E_PRESET_CONTINUE");
+      expect(JSON.stringify(requests.at(-1)?.messages)).toContain(`你是${label}`);
+      expect(
+        app.runtime
+          .getTools()
+          .map((tool) => tool.name)
+          .sort(),
+      ).toEqual(["SearchExpertKnowledge", "Skill"]);
+      await app.close();
+      app = await start("ordinary-session");
+      expect(app.runtime.getTools().some((tool) => tool.name === "Bash")).toBe(true);
+      expect(app.runtime.getToolRegistry().get("SearchExpertKnowledge")).toBeUndefined();
+    } finally {
+      await app.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  30000,
+);
 
 it("delegates to the published profile, runs both bound tools and returns the result to the parent", async () => {
   const { createRegistryBackedTestApp } = await import("../helpers/registry-backed-test-app.js");
@@ -396,20 +425,27 @@ it("applies current custom Agent settings before each model request and preserve
   }
 });
 
-
 it("rejects missing and out-of-scope custom knowledge, including symlink targets", async () => {
   const dir = await mkdtemp(resolve(tmpdir(), "agent-references-"));
   try {
     const folder = resolve(dir, "agents");
     await mkdir(folder);
     await writeFile(resolve(dir, "private.md"), "outside");
-    const agent = { name: "demo", source: "user" as const, description: "demo", systemPrompt: "review", path: resolve(folder, "demo.md") };
+    const agent = {
+      name: "demo",
+      source: "user" as const,
+      description: "demo",
+      systemPrompt: "review",
+      path: resolve(folder, "demo.md"),
+    };
     for (const file of ["../private.md", resolve(dir, "private.md"), "missing.md"]) {
       await expect(loadAgentKnowledge({ ...agent, knowledge: [file] })).rejects.toThrow();
     }
     if (process.platform !== "win32") {
       await symlink(resolve(dir, "private.md"), resolve(folder, "linked.md"));
-      await expect(loadAgentKnowledge({ ...agent, knowledge: ["linked.md"] })).rejects.toThrow("outside");
+      await expect(loadAgentKnowledge({ ...agent, knowledge: ["linked.md"] })).rejects.toThrow(
+        "outside",
+      );
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
