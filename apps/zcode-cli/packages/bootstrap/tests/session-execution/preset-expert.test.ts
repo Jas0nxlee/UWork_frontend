@@ -64,8 +64,10 @@ describe("distributed main-session expert", () => {
     expect(fit).not.toContain("stream-interface.md");
     const logic = await loadPresetExpert("logic", root);
     const timing = logic.search({ query: "FRAME_ACCEPT" });
-    expect(timing).toContain("stream-interface.md:9 | 2 | 1 | 1 | 0 | A | 0 |");
-    expect(timing).toContain("stream-interface.md:11 | 4 | 1 | 1 | 1 | B | 2 |");
+    expect(timing).toContain("stream-interface.md:8 | 1 | rst_n=0, valid=0, ready=1 | — | 0 |");
+    expect(timing).toContain("stream-interface.md:9 | 2 | rst_n=1, valid=1, ready=0 | A | 0 |");
+    expect(timing).toContain("stream-interface.md:10 | 3 | rst_n=1, valid=1, ready=1 | A | 1 |");
+    expect(timing).toContain("stream-interface.md:11 | 4 | rst_n=1, valid=1, ready=1 | B | 2 |");
     expect(timing.split("\n").length).toBeLessThanOrEqual(24);
     expect(logic.search({ query: "GAP_A" })).not.toContain("stream-interface.md");
   });

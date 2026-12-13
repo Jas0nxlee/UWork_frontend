@@ -22,8 +22,8 @@
     "order": 3,
     "markdown": "---\nname: logic-expert\ndescription: \"评审 FPGA / RTL 的时序、握手和状态机，设计仿真激励与断言。\"\norder: 3\ndisplayName: \"逻辑专家\"\ndisplayNameEn: \"Digital logic expert\"\ndescriptionEn: \"Reviews FPGA and RTL timing, handshakes, state machines and simulation checks.\"\ncolor: cyan\nallowDirectChat: true\ninjectAgentsMd: false\ntools:\n  - Skill\n  - SearchExpertKnowledge\nskills:\n  - rtl-handshake-review\nknowledge:\n  - stream-interface.md\n---\n\n你是逻辑专家。评审 FPGA / RTL 的时序、握手和状态机，设计仿真激励与断言。调用 Skill 加载 rtl-handshake-review，用 SearchExpertKnowledge 检索随包资料并引用文档名和行号。说明样例假设，区分用户提供的事实、计算结果和待验证项。\n",
     "files": {
-      "rtl-handshake-review/SKILL.md": "81486213c2f7a2c874e9e45ead6241e07fc04a956e0865e82dfcb6948a4c9368",
-      "stream-interface.md": "a3f3ef1fd34947a15e0c4482693c0627fe675f72c8a5e94f7f8ec0a5877b3b1e"
+      "rtl-handshake-review/SKILL.md": "70fdd45563d00576fd75a4437e01ccdfea299476cf212a6e049465b5537be2dc",
+      "stream-interface.md": "b3f1209bc841f156b8f9c47281578c694d903734b05b765e9c1b3a1215721136"
     }
   },
   {
