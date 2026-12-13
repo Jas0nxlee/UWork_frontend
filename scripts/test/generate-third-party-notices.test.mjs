@@ -12,6 +12,19 @@ const repositoryRoot = resolve(import.meta.dirname, "../..");
 const exec = promisify(execFile);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+test("the software expert ships its verification skill with the registered Superpowers license", async () => {
+  const skill =
+    "apps/zcode-cli/packages/bundled-skills/skills/preset-resources/software/verification-before-completion";
+  const copied = JSON.parse(
+    await readFile(resolve(repositoryRoot, "third-party/copied-components.json"), "utf8"),
+  );
+  const entry = copied.find((component) => component.roots.includes(skill));
+  assert.ok(entry, "The bundled skill must be included in the copied components inventory");
+  assert.equal(entry.license, "MIT");
+  assert.equal(hash(await readFile(resolve(repositoryRoot, skill, "LICENSE"))), entry.sha256);
+  assert.ok((await readFile(resolve(repositoryRoot, skill, "SKILL.md"), "utf8")).length > 0);
+});
+
 test("copied Material Icon roots are available from a checkout without generated mirrors", async () => {
   const copied = JSON.parse(
     await readFile(resolve(repositoryRoot, "third-party/copied-components.json"), "utf8"),

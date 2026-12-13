@@ -906,7 +906,7 @@ Original copyright, license and NOTICE text is retained below. Identical text is
 
 - croner@10.0.1 — MIT
 
-- cross-spawn@7.0.6 — MIT
+- cross-spawn@7.1.1 — MIT
 
 - css-select@5.2.2 — BSD-2-Clause
 
@@ -1030,7 +1030,7 @@ Original copyright, license and NOTICE text is retained below. Identical text is
 
 - domhandler@5.0.3 — BSD-2-Clause
 
-- dompurify@3.4.17 — (MPL-2.0 OR Apache-2.0)
+- dompurify@3.5.0 — (MPL-2.0 OR Apache-2.0)
 
 - domutils@3.2.2 — BSD-2-Clause
 
@@ -1988,9 +1988,9 @@ Original copyright, license and NOTICE text is retained below. Identical text is
 
 - wrappy@1.0.2 — ISC
 
-- ws@7.5.11 — MIT
+- ws@7.5.14 — MIT
 
-- ws@8.22.0 — MIT
+- ws@8.23.0 — MIT
 
 - xml-parse-from-string@1.0.1 — MIT
 
@@ -2118,7 +2118,7 @@ The original import revisions of copied components are not recorded in the curre
 
 - Visual Studio Code IPC and common utilities (MIT): packages/rpc/src, packages/rpc/examples, packages/shared/src/zcode-protocol-v4/wire-codec.ts. License reference: https://raw.githubusercontent.com/microsoft/vscode/44825207bf4389c3bd17c92d3ec28cf784c324cc/LICENSE.txt. Original import revision: not recorded.
 
-- Superpowers skill description adaptations (MIT): packages/ui/src/lib/builtinSkillI18n.ts, apps/zcode-cli/packages/superpowers-plugin/LICENSE. License reference: https://raw.githubusercontent.com/obra/superpowers/f2cbfbefebbfef77321e4c9abc9e949826bea9d7/LICENSE. Original import revision: not recorded.
+- Superpowers skill description adaptations (MIT): packages/ui/src/lib/builtinSkillI18n.ts, apps/zcode-cli/packages/superpowers-plugin/LICENSE, apps/zcode-cli/packages/bundled-skills/skills/preset-resources/software/verification-before-completion. License reference: https://raw.githubusercontent.com/obra/superpowers/f2cbfbefebbfef77321e4c9abc9e949826bea9d7/LICENSE. Original import revision: not recorded.
 
 - React Best Practices skill (MIT): .agents/skills/react-best-practices. License reference: https://github.com/vercel-labs/agent-skills/tree/063bee94c3f4df8453406c830b0a7df0f2860278. Original import revision: not recorded. Review required: Pinned upstream README and skill declare MIT, but a complete original copyright/license notice has not been obtained.
 
@@ -3016,7 +3016,7 @@ SOFTWARE.
 
 - chevrotain@12.0.0: LICENSE.txt
 
-- dompurify@3.4.17: LICENSE
+- dompurify@3.5.0: LICENSE
 
 - long@5.3.2: LICENSE
 
@@ -37025,7 +37025,7 @@ MIT License
 
 ### Notice aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
 
-- cross-spawn@7.0.6: LICENSE
+- cross-spawn@7.1.1: LICENSE
 
 
 
@@ -37056,7 +37056,7 @@ THE SOFTWARE.
 
 ### Notice ae23bc497387d4df92901cf403625e16c228dc6ef366a5f74d9ba0117a3bfce0
 
-- cross-spawn@7.0.6: README.md (license section)
+- cross-spawn@7.1.1: README.md (license section)
 
 
 
@@ -38681,7 +38681,7 @@ THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### Notice fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85
 
-- dompurify@3.4.17: LICENSE-MPL
+- dompurify@3.5.0: LICENSE-MPL
 
 
 
@@ -39064,7 +39064,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ### Notice 5803fa925ae1703b9c752921c95a321570e6cabf06fcf2de895ddaf1687cebef
 
-- dompurify@3.4.17: src/license_header
+- dompurify@3.5.0: src/license_header
 
 
 
@@ -60376,7 +60376,7 @@ ISC © Contributors
 
 ### Notice 3de284c8e6fa7e8437eff6f53695471e0332129a5b42a79361e17b7637de94b3
 
-- ws@7.5.11: LICENSE
+- ws@7.5.14: LICENSE
 
 
 
@@ -60407,7 +60407,7 @@ SOFTWARE.
 
 ### Notice 316046a02abc690ab53714a66fd3481033f37ee23e54a293b5093342e59d43d8
 
-- ws@7.5.11: README.md (license section)
+- ws@7.5.14: README.md (license section)
 
 
 
@@ -60433,7 +60433,7 @@ SOFTWARE.
 
 ### Notice 2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef
 
-- ws@8.22.0: LICENSE
+- ws@8.23.0: LICENSE
 
 
 
@@ -60461,9 +60461,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Notice c63ef91c14f147f837c11850187ac35794e22e192ee846ad0daffb55e13a86cd
+### Notice c9ff7b4fa81bc98b5b9fb80ed3fe3fa28ecacdf68f1f6fd099a9debb091df4b4
 
-- ws@8.22.0: README.md (license section)
+- ws@8.23.0: README.md (license section)
 
 
 
@@ -60473,6 +60473,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 [MIT](LICENSE)
 
 [`buffer.isutf8()`]: https://nodejs.org/api/buffer.html#bufferisutf8input
+[`http.websocketMask()`]:
+  https://nodejs.org/api/http.html#httpwebsocketmasksource-mask-output-offset-length
+[`http.websocketUnmask()`]:
+  https://nodejs.org/api/http.html#httpwebsocketunmaskbuffer-mask
 [bufferutil]: https://github.com/websockets/bufferutil
 [changelog]: https://github.com/websockets/ws/releases
 [client-report]: http://websockets.github.io/ws/autobahn/clients/

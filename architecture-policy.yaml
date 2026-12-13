@@ -979,6 +979,8 @@ modules:
       - packages/services/src/managed-worktree-tasks
     managed: true
     requires:
+      - managed-worktree-repo
+      - managed-worktree-shared
       - project-storage
       - rpc
       - services
@@ -1016,6 +1018,32 @@ modules:
     layers:
       app: .
     owner: agent
+  # managed-worktree-shared：由 architecture:adopt 登记
+  - id: managed-worktree-shared
+    roots:
+      - packages/shared/src/managed-worktree
+    managed: true
+    requires:
+      - shared
+    publicEntrypoints:
+      - packages/shared/src/managed-worktree/index.ts
+      - packages/shared/src/managed-worktree/contract.ts
+    layers:
+      app: .
+  # managed-worktree-repo：由 architecture:adopt 登记
+  - id: managed-worktree-repo
+    roots:
+      - packages/services/src/git/managed-worktree
+    managed: true
+    requires:
+      - managed-worktree-shared
+      - services
+      - shared
+    publicEntrypoints:
+      - packages/services/src/git/managed-worktree/index.ts
+      - packages/services/src/git/managed-worktree/contract.ts
+    layers:
+      adapters: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

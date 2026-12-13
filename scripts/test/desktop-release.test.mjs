@@ -17,6 +17,19 @@ import {
 
 const version = "3.14.4";
 const sha = "a".repeat(40);
+test("desktop packaging and browser tooling load the workspace ZIP adapter", () => {
+  const require = createRequire(import.meta.url);
+  const expected = require.resolve("../../packages/safe-extract-zip/index.cjs");
+  for (const [consumer, name] of [
+    ["@electron/packager", "extract-zip"],
+    ["playwright-core", "@uwork/safe-extract-zip"],
+  ]) {
+    // hoisted 安装中传递依赖的 workspace 别名可能没落到磁盘，需要在消费方目录实际解析。
+    const resolveFromConsumer = createRequire(require.resolve(consumer));
+    assert.equal(resolveFromConsumer.resolve(name), expected);
+  }
+});
+
 test("each release job prepares Electron serially before parallel tests and native consumers", async () => {
   const workflow = parseYaml(
     await readFile(new URL("../../.github/workflows/desktop-release.yml", import.meta.url), "utf8"),
