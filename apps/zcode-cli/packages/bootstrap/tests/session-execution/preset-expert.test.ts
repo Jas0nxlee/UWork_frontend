@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { createSessionId, createTraceId } from "@zcode/contracts";
 import {
   createPresetExpertSessionId,
   inheritPresetExpertSessionId,
@@ -57,6 +58,7 @@ describe("distributed main-session expert", () => {
   it("keeps the acceptance criteria and timing rows with their published reference", async () => {
     const mechanical = await loadPresetExpert("mechanical", root);
     const fit = mechanical.search({ query: "GAP_A" });
+    expect(fit).toContain("完整资料");
     expect(fit).toContain("enclosure-fit.md:5 GAP_A");
     expect(fit).toContain("enclosure-fit.md:6 本例装配要求总间隙至少 0.6 mm");
     expect(fit).not.toContain("stream-interface.md");
@@ -66,6 +68,37 @@ describe("distributed main-session expert", () => {
     expect(timing).toContain("stream-interface.md:11 | 4 | 1 | 1 | 1 | B | 2 |");
     expect(timing.split("\n").length).toBeLessThanOrEqual(24);
     expect(logic.search({ query: "GAP_A" })).not.toContain("stream-interface.md");
+  });
+  it("identifies custom citations as references outside the current working directory", async () => {
+    const folder = await mkdtemp(resolve(tmpdir(), "custom-citations-"));
+    try {
+      await writeFile(resolve(folder, "ledger.md"), "first\nrecord A\nthird");
+      const tool = await loadAgentKnowledge({
+        name: "reviewer",
+        description: "Review",
+        source: "user",
+        systemPrompt: "Cite reference lines",
+        knowledge: ["ledger.md"],
+        path: resolve(folder, "reviewer.md"),
+      });
+      const output = await tool!.handler(
+        { query: "record A" },
+        {
+          abortSignal: new AbortController().signal,
+          sessionId: createSessionId(),
+          toolCallId: "lookup",
+          traceId: createTraceId(),
+          workingDirectory: root,
+          workspaceRoot: root,
+        },
+      );
+      expect(output).toContain("资料标识");
+      expect(output).toContain("ledger.md:2 record A");
+      expect(output).not.toContain(folder);
+      expect(output).not.toContain("third");
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
   it("intersects the published tools with the parent allowlist and denies", async () => {
     const expert = await loadPresetExpert("software", root, ["Skill", "Bash"]);

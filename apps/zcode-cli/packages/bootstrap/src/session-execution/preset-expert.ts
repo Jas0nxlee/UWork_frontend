@@ -22,13 +22,17 @@ async function verifiedText(path: string, expected: string): Promise<string> {
 
 const searchInput = z
   .object({
-    query: z.string().trim().min(1).max(256).describe(
-      "One literal identifier or continuous phrase from the document. Use the user's exact identifier first.",
-    ),
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .max(256)
+      .describe("Use one exact identifier or continuous phrase from the document."),
   })
   .strict();
 const toolName = "SearchExpertKnowledge";
 const maxResultLines = 24;
+const maxResultBytes = 16_384;
 
 export async function loadPresetExpert(
   id: PresetExpertId,
@@ -94,6 +98,7 @@ function knowledgeTool(
     const query = searchInput.parse(input).query.toLowerCase();
     const hits: string[] = [];
     const contextual: string[] = [];
+    let complete = source === "published";
     for (const { file, lines } of documents) {
       const cite = (line: string, index: number) => `${file}:${index + 1} ${line}`;
       const before = hits.length;
@@ -110,10 +115,19 @@ function knowledgeTool(
           if (line.trim()) contextual.push(cite(line, index));
         });
       } else {
+        complete = false;
         contextual.push(...hits.slice(before));
       }
     }
     if (!hits.length) return "No matching lines in the bound documents. Try one exact identifier.";
+    // 子会话曾把绑定相对名拼接到自己的 cwd，生成不存在的文件链接。
+    if (source === "custom") {
+      return ["请原样引用资料标识和行号，勿拼接工作目录。", ...hits].join("\n");
+    }
+    if (complete && contextual.length < maxResultLines) {
+      const result = ["以下是命中文档的完整资料，请按原标识和行号引用。", ...contextual].join("\n");
+      if (Buffer.byteLength(result) <= maxResultBytes) return result;
+    }
     return (contextual.length <= maxResultLines ? contextual : hits).join("\n");
   }
 
@@ -122,7 +136,7 @@ function knowledgeTool(
     metadata: {
       name: toolName,
       description:
-        "Find a single literal identifier or phrase in this expert's bound knowledge base. Do not combine keywords. Results include document names and line numbers. Stop once the evidence answers the question.",
+        "Search this expert's bound knowledge base for a single literal phrase. Cite returned reference IDs and line numbers verbatim, without adding workspace paths. Stop once the evidence answers the question.",
       readOnly: true,
       destructive: false,
       concurrentSafe: true,
@@ -144,10 +158,10 @@ function knowledgeTool(
       denyPriority: "beforeAsk",
     },
     resultBudget: {
-      maxInlineBytes: 16384,
-      maxModelBytes: 16384,
+      maxInlineBytes: maxResultBytes,
+      maxModelBytes: maxResultBytes,
       strategy: "truncate",
-      preview: { maxBytes: 16384, direction: "head" },
+      preview: { maxBytes: maxResultBytes, direction: "head" },
     },
     timeout: { defaultMs: 5000, maxMs: 5000, allowCallOverride: false },
     cancellation: { supported: true, cleanup: "none", userVisibleMessage: "Search cancelled" },
